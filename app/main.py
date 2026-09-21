@@ -1,5 +1,11 @@
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+BASE_DIR = Path(__file__).resolve().parent
+STATIC_DIR = BASE_DIR / "static"
 
 app = FastAPI(
     title="AI Voice Agent",
@@ -7,12 +13,12 @@ app = FastAPI(
     version="0.1.0",
 )
 
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
 
 @app.get("/")
 async def root():
-    return {
-        "message": "AI Voice Agent API is running"
-    }
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.get("/health")
