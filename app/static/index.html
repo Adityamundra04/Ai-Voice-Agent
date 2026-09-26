@@ -96,10 +96,57 @@
 
     #player-wrap {
       display: none;
+      margin-bottom: 16px;
     }
 
     #player-wrap.visible {
       display: block;
+    }
+
+    #transcript-wrap {
+      display: none;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #faf8f5;
+    }
+
+    #transcript-wrap.visible {
+      display: block;
+    }
+
+    .transcript-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .transcript-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      padding: 2px 8px;
+      background: #e6f4f1;
+      color: var(--accent);
+      border-radius: 999px;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    #transcript-text {
+      margin: 0;
+      font-size: 1.05rem;
+      line-height: 1.5;
+      color: var(--text);
+      white-space: pre-wrap;
     }
   </style>
 </head>
@@ -114,6 +161,13 @@
     <div id="player-wrap">
       <audio id="player" controls></audio>
     </div>
+    <div id="transcript-wrap">
+      <div class="transcript-header">
+        <span class="transcript-title">Transcript</span>
+        <span id="language-badge" class="badge"></span>
+      </div>
+      <p id="transcript-text"></p>
+    </div>
   </main>
   <script>
     const statusEl = document.getElementById("status");
@@ -121,6 +175,9 @@
     const stopBtn = document.getElementById("stop-btn");
     const player = document.getElementById("player");
     const playerWrap = document.getElementById("player-wrap");
+    const transcriptWrap = document.getElementById("transcript-wrap");
+    const transcriptText = document.getElementById("transcript-text");
+    const languageBadge = document.getElementById("language-badge");
 
     let mediaRecorder = null;
     let mediaStream = null;
@@ -175,12 +232,58 @@
       playbackUrl = URL.createObjectURL(blob);
       player.src = playbackUrl;
       playerWrap.classList.add("visible");
-      setStatus("Recording complete");
     }
 
     function resetButtons() {
       recordBtn.disabled = false;
       stopBtn.disabled = true;
+    }
+
+    async function uploadAndTranscribe(blob) {
+      showRecording(blob);
+      setStatus("Uploading audio...");
+      recordBtn.disabled = true;
+      stopBtn.disabled = true;
+
+      try {
+        setStatus("Transcribing...");
+        const response = await fetch("/transcribe", {
+          method: "POST",
+          headers: {
+            "Content-Type": blob.type || "audio/webm",
+          },
+          body: blob,
+        });
+
+        if (!response.ok) {
+          let errorDetail = "Server returned an error";
+          try {
+            const data = await response.json();
+            if (data && data.detail) {
+              errorDetail = data.detail;
+            }
+          } catch {
+            const text = await response.text();
+            if (text) errorDetail = text;
+          }
+          setStatus(`Transcription failed: ${errorDetail}`);
+          return;
+        }
+
+        const data = await response.json();
+        const text = data.text || "(No speech detected)";
+        const lang = (data.language || "unknown").toUpperCase();
+        const prob = data.language_probability ? ` (${Math.round(data.language_probability * 100)}%)` : "";
+
+        transcriptText.textContent = text;
+        languageBadge.textContent = `${lang}${prob}`;
+        transcriptWrap.classList.add("visible");
+        setStatus("Transcript ready");
+      } catch (err) {
+        setStatus(`Network error: ${err.message}`);
+      } finally {
+        resetButtons();
+      }
     }
 
     async function startRecording() {
@@ -194,6 +297,8 @@
       }
 
       recordBtn.disabled = true;
+      transcriptWrap.classList.remove("visible");
+      transcriptText.textContent = "";
       setStatus("Requesting microphone access...");
 
       try {
@@ -239,13 +344,14 @@
         chunks = [];
         stopStream();
         mediaRecorder = null;
-        resetButtons();
 
         if (blob.size === 0) {
+          resetButtons();
           setStatus("No audio was captured. Try recording again.");
           return;
         }
-        showRecording(blob);
+
+        uploadAndTranscribe(blob);
       });
 
       mediaRecorder.start();
