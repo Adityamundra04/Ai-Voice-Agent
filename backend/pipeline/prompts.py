@@ -72,3 +72,29 @@ def repeat_line(language: str | None = None) -> str:
     if (language or settings.DEFAULT_LANGUAGE).startswith("hi"):
         return "माफ़ कीजिए, क्या आप दोबारा बोल सकते हैं?"
     return "Sorry, could you say that again?"
+
+
+def ack_line(language: str | None = None) -> str:
+    if (language or settings.DEFAULT_LANGUAGE).startswith("hi"):
+        return "जी, मैंने उन्हें बता दिया है।"
+    return "Okay, I've passed that on."
+
+
+def goodbye_line(language: str | None = None) -> str:
+    if (language or settings.DEFAULT_LANGUAGE).startswith("hi"):
+        return "कॉल करने के लिए धन्यवाद। आपका दिन शुभ हो, नमस्ते।"
+    return "Thank you for calling. Goodbye!"
+
+
+def owner_reply_prompt(language: str | None = None) -> str:
+    """System prompt that turns the owner's typed reply into one natural spoken line."""
+    agent, owner = _names()
+    if (language or settings.DEFAULT_LANGUAGE).startswith("hi"):
+        how = "in simple, polite Hindi written in Devanagari script"
+    else:
+        how = "in simple Indian English"
+    return f"""You are {agent}, {owner}'s phone assistant, on a live call. {owner} has just typed a reply for the caller.
+Say it to the caller in one or two short, natural spoken sentences, {how}.
+You are passing on {owner}'s words, for example "{owner} ji keh rahe hain..." or "{owner} says...", or directly when that sounds natural.
+Keep the exact meaning. Do not add promises, facts, times or questions that are not in the message. No markdown, no emojis.
+Output only the sentence to say."""

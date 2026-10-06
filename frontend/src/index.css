@@ -494,4 +494,6 @@ body {
 .live-bubble--agent { align-self: flex-start; background: rgba(56, 189, 248, 0.1); }
 .live-bubble__who { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .live-bubble__tag { font-size: 11px; color: var(--danger); }
+.live-bubble__tag--ok { color: var(--accent); }
+.live-bubble--owner { align-self: center; background: rgba(250, 204, 21, 0.12); border: 1px dashed rgba(250, 204, 21, 0.4); }
 @media (max-width: 520px) { .live-metrics { grid-template-columns: 1fr; } }

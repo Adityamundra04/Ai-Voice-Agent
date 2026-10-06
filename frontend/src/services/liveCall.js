@@ -3,8 +3,9 @@
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
 
 export class LiveCallClient {
-  constructor({ phoneSim = false, onEvent = () => {} } = {}) {
+  constructor({ phoneSim = false, relay = true, onEvent = () => {} } = {}) {
     this.phoneSim = phoneSim;
+    this.relay = relay;
     this.onEvent = onEvent;
     this.sources = new Set();
     this.pending = 0;
@@ -14,7 +15,8 @@ export class LiveCallClient {
   }
 
   async start() {
-    const url = `${BACKEND_URL.replace(/^http/, 'ws')}/ws/browser${this.phoneSim ? '?phone=true' : ''}`;
+    const query = new URLSearchParams({ phone: String(this.phoneSim), relay: String(this.relay) });
+    const url = `${BACKEND_URL.replace(/^http/, 'ws')}/ws/browser?${query}`;
     this.ws = new WebSocket(url);
     this.ws.binaryType = 'arraybuffer';
     await new Promise((resolve, reject) => {

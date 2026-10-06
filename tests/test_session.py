@@ -18,7 +18,7 @@ async def make(llm, stt=None):
     async def send(message):
         sent.append(message)
 
-    session = VoiceSession(send, stt=stt or FakeSTT(), llm=llm, tts=FakeTTS(), vad=EnergyVAD(), phone_sim=False)
+    session = VoiceSession(send, stt=stt or FakeSTT(), llm=llm, tts=FakeTTS(), vad=EnergyVAD(), phone_sim=False, relay=False)
     await session.start()
     await session.response_task  # greeting
     await session.on_control({"type": "playback_done"})

@@ -1,6 +1,58 @@
 """
-Relay webhooks (Week 3), not registered in main.py yet.
-    GET/POST /webhooks/whatsapp   verify + owner replies
-    POST     /webhooks/sms        owner SMS replies
-    POST     /webhooks/telegram   owner Telegram replies
+Relay webhooks: the owner's replies come in here (SRS RELAY-4, RELAY-5, SEC-2, SEC-6).
+
+POST /webhooks/twilio-whatsapp
+    Set as "When a message comes in" in Twilio -> Messaging -> Try it out ->
+    Send a WhatsApp message -> Sandbox settings:  https://<PUBLIC_BASE_URL>/webhooks/twilio-whatsapp
+    Every request must carry a valid X-Twilio-Signature (HMAC-SHA1 with TWILIO_AUTH_TOKEN),
+    and only messages from OWNER_WHATSAPP are passed on to calls.
 """
+
+import base64
+import hashlib
+import hmac
+import logging
+
+from fastapi import APIRouter, Request, Response
+
+from backend.config import settings
+from backend.pipeline.relay import relay_hub
+
+logger = logging.getLogger("ai_voice_agent.webhooks")
+router = APIRouter(prefix="/webhooks")
+
+EMPTY_TWIML = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>'
+
+
+def twilio_signature(auth_token: str, url: str, params: dict[str, str]) -> str:
+    """Twilio's scheme: full URL + every POST param (sorted by name) as name+value, HMAC-SHA1, base64."""
+    data = url + "".join(name + params[name] for name in sorted(params))
+    digest = hmac.new(auth_token.encode(), data.encode(), hashlib.sha1).digest()
+    return base64.b64encode(digest).decode()
+
+
+def public_url(request: Request) -> str:
+    """The URL Twilio called. Behind ngrok/Caddy the server sees localhost, so use PUBLIC_BASE_URL."""
+    if not settings.PUBLIC_BASE_URL:
+        return str(request.url)
+    query = f"?{request.url.query}" if request.url.query else ""
+    return settings.PUBLIC_BASE_URL.rstrip("/") + request.url.path + query
+
+
+@router.post("/twilio-whatsapp")
+async def twilio_whatsapp(request: Request):
+    form = await request.form()
+    params = {key: str(value) for key, value in form.items()}
+    signature = request.headers.get("X-Twilio-Signature", "")
+    expected = twilio_signature(settings.TWILIO_AUTH_TOKEN, public_url(request), params) if settings.TWILIO_AUTH_TOKEN else ""
+    if not expected or not hmac.compare_digest(expected, signature):
+        logger.warning("Rejected Twilio webhook: bad signature (check PUBLIC_BASE_URL matches the URL set in Twilio)")
+        return Response(status_code=403)
+
+    sender = params.get("From", "")
+    if sender != f"whatsapp:{settings.OWNER_WHATSAPP}":
+        logger.warning("Ignored WhatsApp message from a number that is not OWNER_WHATSAPP")
+        return Response(EMPTY_TWIML, media_type="text/xml")
+
+    await relay_hub.handle_owner_message(params.get("Body", ""))
+    return Response(EMPTY_TWIML, media_type="text/xml")

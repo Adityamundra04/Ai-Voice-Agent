@@ -90,10 +90,13 @@ class Settings(BaseSettings):
     TWILIO_ACCOUNT_SID: str = ""
     TWILIO_AUTH_TOKEN: str = ""
     TWILIO_PHONE_NUMBER: str = ""
+    TWILIO_WHATSAPP_FROM: str = "whatsapp:+14155238886"  # Twilio WhatsApp Sandbox number
 
     # ---------------- Live relay ----------------
-    RELAY_CHANNEL: str = "telegram"  # telegram | whatsapp | sms
-    RELAY_TIMEOUT_SECS: int = 20
+    RELAY_CHANNEL: str = "telegram"  # comma list: telegram, twilio_whatsapp, whatsapp, sms
+    RELAY_TIMEOUT_SECS: float = 30  # no reply from you in this time -> agent takes a message
+    RELAY_ENABLED: bool = True  # relay caller turns to you (needs a configured channel)
+    RELAY_REPHRASE: bool = True  # LLM turns your typed reply into a natural spoken sentence
     SMS_FALLBACK_ENABLED: bool = True
     TELEGRAM_BOT_TOKEN: str = ""
     TELEGRAM_OWNER_CHAT_ID: str = ""

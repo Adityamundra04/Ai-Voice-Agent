@@ -8,6 +8,7 @@ const LABELS = {
   user: 'You are speaking',
   thinking: 'Thinking...',
   agent: 'Agent speaking (just talk to interrupt)',
+  waiting_owner: 'Waiting for your reply on WhatsApp...',
   ended: 'Call ended',
 };
 
@@ -17,6 +18,8 @@ const avg = (values) =>
 export default function LiveCall() {
   const [status, setStatus] = useState('idle');
   const [phoneSim, setPhoneSim] = useState(false);
+  const [relayWanted, setRelayWanted] = useState(true);
+  const [relayInfo, setRelayInfo] = useState(null);
   const [messages, setMessages] = useState([]);
   const [lastMetrics, setLastMetrics] = useState(null);
   const [delays, setDelays] = useState([]);
@@ -24,6 +27,11 @@ export default function LiveCall() {
   const [vadName, setVadName] = useState('');
   const clientRef = useRef(null);
   const agentTurnOpen = useRef(false);
+  const endingRef = useRef(false);
+  const statusRef = useRef('idle');
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
   const logRef = useRef(null);
 
   useEffect(() => () => clientRef.current && clientRef.current.stop(), []);
@@ -46,7 +54,25 @@ export default function LiveCall() {
     switch (msg.type) {
       case 'ready':
         setVadName(msg.vad);
+        setRelayInfo({ on: msg.relay, callId: msg.call_id });
         setStatus('listening');
+        break;
+      case 'relay_sent':
+        setMessages((prev) => {
+          const i = prev.map((m) => m.role).lastIndexOf('user');
+          return i < 0 ? prev : prev.map((m, j) => (j === i ? { ...m, relayed: true } : m));
+        });
+        break;
+      case 'waiting_owner':
+        setStatus((s) => (s === 'agent' || s === 'thinking' ? 'waiting_owner' : s));
+        break;
+      case 'owner_message':
+        agentTurnOpen.current = false;
+        setMessages((prev) => [...prev, { role: 'owner', text: msg.text }]);
+        break;
+      case 'call_ended':
+        endingRef.current = true;
+        setTimeout(() => endingRef.current && end(), 10000); // safety net if playback never reports done
         break;
       case 'user_speaking':
         setStatus('user');
@@ -73,6 +99,10 @@ export default function LiveCall() {
         agentTurnOpen.current = false;
         break;
       case 'playback_done':
+        if (endingRef.current) {
+          end();
+          break;
+        }
         setStatus((s) => (s === 'agent' ? 'listening' : s));
         break;
       case 'metrics':
@@ -95,8 +125,10 @@ export default function LiveCall() {
     setMessages([]);
     setDelays([]);
     setLastMetrics(null);
+    endingRef.current = false;
+    setRelayInfo(null);
     setStatus('connecting');
-    const client = new LiveCallClient({ phoneSim, onEvent });
+    const client = new LiveCallClient({ phoneSim, relay: relayWanted, onEvent });
     clientRef.current = client;
     try {
       await client.start();
@@ -109,6 +141,7 @@ export default function LiveCall() {
   };
 
   const end = () => {
+    endingRef.current = false;
     if (clientRef.current) clientRef.current.stop();
     clientRef.current = null;
     setStatus('ended');
@@ -168,6 +201,24 @@ export default function LiveCall() {
           />
           Phone-quality audio (8 kHz simulation)
         </label>
+        <label className="live-toggle">
+          <input
+            type="checkbox"
+            checked={relayWanted}
+            disabled={inCall}
+            onChange={(e) => setRelayWanted(e.target.checked)}
+          />
+          Relay the caller to my WhatsApp
+        </label>
+        {relayInfo && (
+          <p className="live-hint">
+            {relayInfo.on
+              ? `Relay on: call #${relayInfo.callId}. Reply on WhatsApp; /msg takes a message, /end ends the call.`
+              : relayWanted
+                ? 'Relay off: no channel configured on the server (check RELAY_CHANNEL and Twilio settings).'
+                : 'Relay off: the agent answers by itself.'}
+          </p>
+        )}
         {vadName && <p className="live-hint">Turn detection: {vadName === 'silero' ? 'Silero VAD' : 'energy (fallback)'}</p>}
       </div>
 
@@ -194,8 +245,11 @@ export default function LiveCall() {
         {messages.length === 0 && <p className="live-hint">The conversation will appear here.</p>}
         {messages.map((m, i) => (
           <div key={i} className={`live-bubble live-bubble--${m.role}`}>
-            <span className="live-bubble__who">{m.role === 'user' ? 'You' : 'Agent'}</span>
+            <span className="live-bubble__who">
+              {m.role === 'user' ? 'Caller (you)' : m.role === 'owner' ? 'Owner on WhatsApp' : 'Agent'}
+            </span>
             <span>{m.text}</span>
+            {m.relayed && <span className="live-bubble__tag live-bubble__tag--ok">sent to WhatsApp</span>}
             {m.interrupted && <span className="live-bubble__tag">interrupted</span>}
           </div>
         ))}

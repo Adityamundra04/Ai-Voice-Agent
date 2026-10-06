@@ -11,6 +11,7 @@ from backend.config import settings
 from backend.routes.health import router as health_router
 from backend.routes.stream import router as stream_router
 from backend.routes.voice import router as voice_router
+from backend.routes.webhooks import router as webhooks_router
 from backend.services.llm import close_http_client
 
 logging.basicConfig(
@@ -93,6 +94,7 @@ async def general_exception_handler(request: Request, exc: Exception):
 app.include_router(health_router)
 app.include_router(voice_router)
 app.include_router(stream_router)
+app.include_router(webhooks_router)
 
 
 @app.get("/")
