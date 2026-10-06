@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
-from typing import Optional
+
 from groq import AsyncGroq
+
 from backend.config import settings
 
 
@@ -16,10 +17,12 @@ class STTProvider(ABC):
 class GroqSTTProvider(STTProvider):
     """Speech-to-Text provider utilizing Groq Whisper models."""
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "whisper-large-v3-turbo"):
-        self.api_key = api_key or settings.GROQ_API_KEY
-        self.model = model
-        self._client: Optional[AsyncGroq] = None
+    def __init__(self, api_key: str | None = None, model: str | None = None):
+        # "is None" (not "or") so an explicit empty key stays empty
+        self.api_key = settings.GROQ_API_KEY if api_key is None else api_key
+        self.model = model or settings.STT_MODEL
+        self.language = settings.STT_LANGUAGE or None
+        self._client: AsyncGroq | None = None
 
     @property
     def client(self) -> AsyncGroq:
@@ -34,10 +37,12 @@ class GroqSTTProvider(STTProvider):
     async def transcribe(self, audio_bytes: bytes, filename: str = "audio.webm") -> str:
         client = self.client
         # Groq SDK accepts (filename, bytes) directly in memory
+        kwargs = {"language": self.language} if self.language else {}
         transcription = await client.audio.transcriptions.create(
             file=(filename, audio_bytes),
             model=self.model,
             response_format="json",
+            **kwargs,
         )
         return (transcription.text or "").strip()
 

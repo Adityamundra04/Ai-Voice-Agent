@@ -1,5 +1,5 @@
-from typing import List, Optional
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel
 
 
 class ChatMessage(BaseModel):
@@ -8,8 +8,8 @@ class ChatMessage(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    messages: List[ChatMessage]
-    conversation_id: Optional[str] = None
+    messages: list[ChatMessage]
+    conversation_id: str | None = None
 
 
 class ChatResponse(BaseModel):
@@ -19,7 +19,7 @@ class ChatResponse(BaseModel):
 
 class SpeakRequest(BaseModel):
     text: str
-    voice: Optional[str] = None
+    voice: str | None = None
 
 
 class LatencyMetrics(BaseModel):

@@ -3,9 +3,10 @@ import json
 import logging
 import time
 import uuid
-from typing import Optional, List, Dict
+
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 
+from backend.config import settings
 from backend.models.schemas import (
     ChatRequest,
     ChatResponse,
@@ -13,12 +14,11 @@ from backend.models.schemas import (
     SpeakRequest,
     VoiceProcessResponse,
 )
-from backend.services.stt import get_stt_provider
+from backend.pipeline.prompts import get_system_prompt
 from backend.services.llm import get_llm_provider
+from backend.services.stt import get_stt_provider
 from backend.services.tts import get_tts_provider
-from backend.services.rag import get_rag_context, build_rag_messages
 from backend.utils.audio import validate_audio
-from backend.config import settings
 
 logger = logging.getLogger("ai_voice_agent.voice")
 
@@ -70,8 +70,8 @@ async def synthesize_speech(request: SpeakRequest):
 @router.post("/process", response_model=VoiceProcessResponse)
 async def process_voice(
     file: UploadFile = File(...),
-    history: Optional[str] = Form(None),
-    conversation_id: Optional[str] = Form(None),
+    history: str | None = Form(None),
+    conversation_id: str | None = Form(None),
 ):
     """
     Complete end-to-end voice pipeline:
@@ -86,7 +86,7 @@ async def process_voice(
     conv_id = conversation_id or str(uuid.uuid4())
 
     # Parse conversation history if provided
-    parsed_history: List[Dict[str, str]] = []
+    parsed_history: list[dict[str, str]] = []
     if history:
         try:
             parsed_history = json.loads(history)
@@ -120,10 +120,13 @@ async def process_voice(
     if settings.RAG_ENABLED:
         t_rag = time.perf_counter()
         try:
-            messages = build_rag_messages(transcript, parsed_history, settings.SYSTEM_PROMPT)
+            # Imported here so the heavy RAG packages are only needed when RAG is on
+            from backend.services.rag import build_rag_messages
+
+            messages = build_rag_messages(transcript, parsed_history, get_system_prompt())
             rag_ms = round((time.perf_counter() - t_rag) * 1000, 1)
             logger.info(f"[RAG] Context retrieval took {rag_ms}ms")
-        except FileNotFoundError:
+        except (FileNotFoundError, ImportError):
             # Vector store not initialized - fall back to non-RAG
             logger.warning("[RAG] Vector store not initialized, falling back to non-RAG mode")
             messages = list(parsed_history)

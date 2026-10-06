@@ -3,17 +3,16 @@ PDF ingestion module for RAG.
 Extracts text from PDF, creates chunks, generates embeddings, and builds FAISS index.
 """
 
-import os
 import json
 import logging
+import os
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Any
+
+import faiss
 import fitz  # PyMuPDF
 import numpy as np
 from sentence_transformers import SentenceTransformer
-import faiss
-
-from backend.config import settings
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -45,7 +44,7 @@ EMBEDDING_MODEL_NAME = os.getenv(
 # Text Extraction
 # ============================================================
 
-def extract_text_from_pdf(pdf_path: Path) -> List[Dict[str, Any]]:
+def extract_text_from_pdf(pdf_path: Path) -> list[dict[str, Any]]:
     """
     Extract text from PDF using PyMuPDF.
     Returns a list of pages with text and metadata.
@@ -83,7 +82,7 @@ def extract_text_from_pdf(pdf_path: Path) -> List[Dict[str, Any]]:
 # Chunking
 # ============================================================
 
-def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) -> List[str]:
+def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) -> list[str]:
     """
     Split text into overlapping chunks by word count.
     """
@@ -102,7 +101,7 @@ def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, overlap: int = CHUNK_OVE
     return chunks
 
 
-def create_chunks(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def create_chunks(pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
     Create chunks from extracted pages with metadata.
     """
@@ -128,7 +127,7 @@ def create_chunks(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 # Embeddings & FAISS
 # ============================================================
 
-def generate_embeddings(chunks: List[Dict[str, Any]], model: SentenceTransformer) -> np.ndarray:
+def generate_embeddings(chunks: list[dict[str, Any]], model: SentenceTransformer) -> np.ndarray:
     """
     Generate embeddings for all chunks.
     Returns normalized embeddings for cosine similarity.
@@ -150,7 +149,7 @@ def build_faiss_index(embeddings: np.ndarray) -> faiss.IndexFlatIP:
     return index
 
 
-def save_vectorstore(index: faiss.IndexFlatIP, chunks: List[Dict[str, Any]]) -> None:
+def save_vectorstore(index: faiss.IndexFlatIP, chunks: list[dict[str, Any]]) -> None:
     """
     Save FAISS index and metadata to disk.
     """
@@ -172,7 +171,7 @@ def save_vectorstore(index: faiss.IndexFlatIP, chunks: List[Dict[str, Any]]) -> 
     logger.info(f"Saved metadata to {METADATA_PATH}")
 
 
-def load_vectorstore() -> tuple[faiss.IndexFlatIP, List[Dict[str, Any]]]:
+def load_vectorstore() -> tuple[faiss.IndexFlatIP, list[dict[str, Any]]]:
     """
     Load FAISS index and metadata from disk.
     """
@@ -182,7 +181,7 @@ def load_vectorstore() -> tuple[faiss.IndexFlatIP, List[Dict[str, Any]]]:
         )
 
     index = faiss.read_index(str(INDEX_PATH))
-    with open(METADATA_PATH, "r", encoding="utf-8") as f:
+    with open(METADATA_PATH, encoding="utf-8") as f:
         metadata = json.load(f)
 
     logger.info(f"Loaded FAISS index with {index.ntotal} vectors")

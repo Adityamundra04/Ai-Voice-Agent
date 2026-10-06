@@ -1,16 +1,36 @@
-fastapi>=0.110.0
-uvicorn>=0.28.0
-pytest>=8.0.0
-httpx>=0.27.0
-python-dotenv>=1.0.0
-python-multipart>=0.0.9
-groq>=0.9.0
-edge-tts>=6.1.10
-pydantic>=2.6.0
-pydantic-settings>=2.2.0
+# ============================================================
+# Core runtime dependencies
+# Install: pip install -r requirements.txt
+# (dev tools: requirements-dev.txt, RAG: requirements-rag.txt)
+# ============================================================
 
-# RAG dependencies
-pymupdf>=1.23.0
-sentence-transformers>=2.7.0
-faiss-cpu>=1.8.0
+# Web server and API
+fastapi==0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+pydantic>=2.6.0
+pydantic-settings>=2.3.0
+python-dotenv>=1.0.0
+httpx>=0.27.0
+
+# Speech-to-text + LLM (Groq)
+groq>=0.9.0
+
+# Streaming voice: VAD (Silero model via onnxruntime) and audio maths
 numpy>=1.26.0
+onnxruntime>=1.17.0
+
+# Text-to-speech (free Edge voices for development)
+edge-tts>=6.1.10
+
+# Database (Week 3)
+sqlalchemy[asyncio]>=2.0.30
+asyncpg>=0.29.0
+alembic>=1.13.0
+
+# Encrypt OAuth tokens at rest (Week 4)
+cryptography>=42.0.0
+
+# Added later, when each week starts:
+#   Week 2: google-cloud-texttospeech           (WaveNet voices)
+#   Week 4: google-api-python-client, google-auth-oauthlib  (Calendar, Gmail)

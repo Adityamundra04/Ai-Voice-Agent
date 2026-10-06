@@ -1,12 +1,74 @@
-.venv/
+# ============================================================
+# Secrets - never commit
+# ============================================================
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+*.pem
+*.key
+credentials*.json
+service-account*.json
+google-*.json
+
+# ============================================================
+# Python
+# ============================================================
 __pycache__/
 *.py[cod]
-.env
-.pytest_cache/
-.vscode/
-
-# Frontend
-node_modules/
+*.egg-info/
+.venv/
+venv/
+env/
+build/
 dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ============================================================
+# Node / frontend
+# ============================================================
+node_modules/
 frontend/node_modules/
 frontend/dist/
+npm-debug.log*
+
+# ============================================================
+# Data, models and generated files (can be large or private)
+# ============================================================
+data/*
+!data/.gitkeep
+backend/rag/vectorstore/*
+!backend/rag/vectorstore/__init__.py
+recordings/
+backend/pipeline/models/
+eval/audio/*
+!eval/audio/.gitkeep
+eval/reports/*
+!eval/reports/.gitkeep
+*.wav
+*.mp3
+*.webm
+logs/
+*.log
+*.sqlite3
+*.db
+
+# ============================================================
+# Editors / OS
+# ============================================================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ============================================================
+# Local scratch
+# ============================================================
+_to_delete/

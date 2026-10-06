@@ -1,7 +1,8 @@
 import io
 from abc import ABC, abstractmethod
-from typing import Optional
+
 import httpx
+
 from backend.config import settings
 
 
@@ -9,7 +10,7 @@ class TTSProvider(ABC):
     """Abstract Base Class for Text-to-Speech providers."""
 
     @abstractmethod
-    async def synthesize(self, text: str, voice: Optional[str] = None) -> bytes:
+    async def synthesize(self, text: str, voice: str | None = None) -> bytes:
         """Synthesizes text into audio bytes (audio/mpeg)."""
         pass
 
@@ -20,13 +21,14 @@ class EdgeTTSProvider(TTSProvider):
     Requires no API keys, runs natively and asynchronously, producing natural audio.
     """
 
-    def __init__(self, default_voice: Optional[str] = None):
+    def __init__(self, default_voice: str | None = None):
+        # Empty = choose per text: Hindi voice for Devanagari, else DEFAULT_LANGUAGE
         self.default_voice = default_voice or settings.TTS_VOICE
 
-    async def synthesize(self, text: str, voice: Optional[str] = None) -> bytes:
+    async def synthesize(self, text: str, voice: str | None = None) -> bytes:
         import edge_tts
 
-        selected_voice = voice or self.default_voice
+        selected_voice = voice or self.default_voice or settings.voice_for_text(text)
         communicate = edge_tts.Communicate(text, selected_voice)
         audio_buffer = io.BytesIO()
 
@@ -40,11 +42,11 @@ class EdgeTTSProvider(TTSProvider):
 class OpenAITTSProvider(TTSProvider):
     """OpenAI-compatible Text-to-Speech provider."""
 
-    def __init__(self, api_key: Optional[str] = None, model: str = "tts-1"):
-        self.api_key = api_key or settings.TTS_API_KEY
+    def __init__(self, api_key: str | None = None, model: str = "tts-1"):
+        self.api_key = settings.TTS_API_KEY if api_key is None else api_key
         self.model = model
 
-    async def synthesize(self, text: str, voice: Optional[str] = None) -> bytes:
+    async def synthesize(self, text: str, voice: str | None = None) -> bytes:
         if not self.api_key:
             raise ValueError(
                 "TTS_API_KEY is required for OpenAI TTS provider. Please set it in your .env."
@@ -76,3 +78,15 @@ def get_tts_provider() -> TTSProvider:
     if provider_name == "openai":
         return OpenAITTSProvider()
     return EdgeTTSProvider()
+
+
+# Fixed phrases (greeting, waiting line...) are synthesised once and reused:
+# zero TTS cost and zero latency after the first time.
+_phrase_cache: dict[tuple[str, str], bytes] = {}
+
+
+async def synthesize_cached(tts: TTSProvider, text: str, voice: str | None = None) -> bytes:
+    key = (voice or settings.voice_for_text(text), text)
+    if key not in _phrase_cache:
+        _phrase_cache[key] = await tts.synthesize(text, voice=voice)
+    return _phrase_cache[key]

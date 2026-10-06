@@ -4,7 +4,6 @@ Formats retrieved context for the LLM.
 """
 
 import logging
-from typing import Optional
 
 from backend.rag.retriever import retrieve_context
 
@@ -24,7 +23,7 @@ Rules:
 - The PDF is a temporary prototype knowledge source."""
 
 
-def get_rag_context(user_query: str, top_k: int = 4) -> Optional[str]:
+def get_rag_context(user_query: str, top_k: int = 4) -> str | None:
     """
     Retrieve relevant context for the user query and format it for the LLM.
 
@@ -44,7 +43,7 @@ def get_rag_context(user_query: str, top_k: int = 4) -> Optional[str]:
 
     # Format context
     context_parts = []
-    for i, result in enumerate(results, 1):
+    for _i, result in enumerate(results, 1):
         context_parts.append(
             f"SOURCE: {result['source']}\n"
             f"PAGE: {result['page']}\n\n"

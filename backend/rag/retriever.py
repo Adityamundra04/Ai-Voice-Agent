@@ -7,12 +7,11 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Any
+
+import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
-import faiss
-
-from backend.config import settings
 
 # Configure logging
 logger = logging.getLogger("rag.retriever")
@@ -37,7 +36,7 @@ DEFAULT_TOP_K = int(os.getenv("RAG_TOP_K", "4"))
 # ============================================================
 
 _index: faiss.IndexFlatIP | None = None
-_chunks: List[Dict[str, Any]] | None = None
+_chunks: list[dict[str, Any]] | None = None
 _model: SentenceTransformer | None = None
 
 
@@ -55,7 +54,7 @@ def _load_resources():
         logger.info(f"Loading FAISS index from {INDEX_PATH}")
         _index = faiss.read_index(str(INDEX_PATH))
 
-        with open(METADATA_PATH, "r", encoding="utf-8") as f:
+        with open(METADATA_PATH, encoding="utf-8") as f:
             metadata = json.load(f)
         _chunks = metadata["chunks"]
         logger.info(f"Loaded {len(_chunks)} chunks from metadata")
@@ -69,7 +68,7 @@ def _load_resources():
 # Retrieval Function
 # ============================================================
 
-def retrieve_context(query: str, top_k: int = DEFAULT_TOP_K) -> List[Dict[str, Any]]:
+def retrieve_context(query: str, top_k: int = DEFAULT_TOP_K) -> list[dict[str, Any]]:
     """
     Retrieve top-k relevant chunks for the given query.
 
@@ -91,7 +90,7 @@ def retrieve_context(query: str, top_k: int = DEFAULT_TOP_K) -> List[Dict[str, A
 
     # Build results
     results = []
-    for rank, (score, idx) in enumerate(zip(scores[0], indices[0])):
+    for _rank, (score, idx) in enumerate(zip(scores[0], indices[0])):
         if idx < 0 or idx >= len(_chunks):
             continue
 

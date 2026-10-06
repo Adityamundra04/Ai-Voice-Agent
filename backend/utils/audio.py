@@ -1,8 +1,10 @@
 import os
 import tempfile
+from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Generator
+
 from fastapi import HTTPException
+
 from backend.config import settings
 
 SUPPORTED_AUDIO_TYPES = {

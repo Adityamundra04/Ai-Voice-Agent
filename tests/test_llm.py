@@ -1,6 +1,6 @@
 import asyncio
-import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
+
 from backend.services.llm import OpenAILikeLLMProvider
 
 

@@ -3,8 +3,9 @@ Tests for RAG module.
 """
 
 import os
-import pytest
 from pathlib import Path
+
+import pytest
 
 # Set test environment
 os.environ["RAG_ENABLED"] = "true"
@@ -13,14 +14,20 @@ os.environ["RAG_CHUNK_SIZE"] = "800"
 os.environ["RAG_CHUNK_OVERLAP"] = "100"
 os.environ["RAG_EMBEDDING_MODEL"] = "sentence-transformers/all-MiniLM-L6-v2"
 
-from backend.rag.ingest import extract_text_from_pdf, create_chunks, chunk_text
+# RAG is optional (requirements-rag.txt); skip these tests if it isn't installed
+pytest.importorskip("fitz")
+pytest.importorskip("faiss")
+pytest.importorskip("sentence_transformers")
+
+from backend.rag.ingest import create_chunks, extract_text_from_pdf
 from backend.rag.retriever import retrieve_context
 
 
 def test_pdf_extraction():
     """Test that PDF text extraction works."""
     pdf_path = Path(__file__).parents[1] / "data" / "fintech_toolkit.pdf"
-    assert pdf_path.exists(), f"PDF not found at {pdf_path}"
+    if not pdf_path.exists():
+        pytest.skip(f"PDF not found at {pdf_path}")
 
     pages = extract_text_from_pdf(pdf_path)
 
