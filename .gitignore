@@ -18,7 +18,9 @@ google-*.json
 # ============================================================
 __pycache__/
 *.py[cod]
+*.pyz
 *.egg-info/
+__pypackages__/
 .venv/
 venv/
 env/
@@ -28,6 +30,7 @@ dist/
 .ruff_cache/
 .mypy_cache/
 .coverage
+coverage.xml
 htmlcov/
 
 # ============================================================
@@ -36,7 +39,12 @@ htmlcov/
 node_modules/
 frontend/node_modules/
 frontend/dist/
+.vite/
+frontend/.vite/
+*.tsbuildinfo
 npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
 # ============================================================
 # Data, models and generated files (can be large or private)
@@ -47,8 +55,11 @@ eval/reports/*
 *.wav
 *.mp3
 *.webm
+*.ogg
 logs/
 *.log
+*.log.*
+*.sqlite
 *.sqlite3
 *.db
 
@@ -62,5 +73,13 @@ Thumbs.db
 desktop.ini
 
 # ============================================================
-# Local scratch
+# Local scratch, AI tooling and merge leftovers
 # ============================================================
+.claude/
+.cursor/
+.aider*
+*.orig
+*.rej
+*.bak
+*~
+.ipynb_checkpoints/
