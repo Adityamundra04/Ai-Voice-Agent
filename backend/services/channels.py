@@ -1,5 +1,5 @@
 """
-Relay channels: how caller turns reach the owner and how replies come back (SRS RELAY-1..5).
+Relay channels: how caller turns reach the owner and how replies come back.
 
 Each channel only *sends* to the owner. Replies arrive through a webhook route
 (backend/routes/webhooks.py) and are handed to the relay hub.
@@ -21,8 +21,8 @@ class RelayChannel(ABC):
     name = "channel"
 
     @abstractmethod
-    async def send(self, text: str) -> str | None:
-        """Send text to the owner; return the provider's message id."""
+    async def send(self, text: str, to: str | None = None) -> str | None:
+        """Send text to an owner (to = their WhatsApp number; None = the .env owner). Returns the message id."""
 
 
 class TwilioWhatsAppChannel(RelayChannel):
@@ -36,23 +36,25 @@ class TwilioWhatsAppChannel(RelayChannel):
         self.sid = settings.TWILIO_ACCOUNT_SID
         self.token = settings.TWILIO_AUTH_TOKEN
         self.sender = settings.TWILIO_WHATSAPP_FROM
-        self.to = f"whatsapp:{settings.OWNER_WHATSAPP}"
+        self.default_to = settings.OWNER_WHATSAPP
         self._lock = asyncio.Lock()
         self._last_sent = 0.0
 
     @staticmethod
     def configured() -> bool:
-        return all([settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN,
-                    settings.TWILIO_WHATSAPP_FROM, settings.OWNER_WHATSAPP])
+        return all([settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN, settings.TWILIO_WHATSAPP_FROM])
 
-    async def send(self, text: str) -> str | None:
+    async def send(self, text: str, to: str | None = None) -> str | None:
+        number = to or self.default_to
+        if not number:
+            raise RuntimeError("No WhatsApp number for this owner")
         async with self._lock:  # keep order and respect the rate limit
             wait = self.MIN_INTERVAL_SECS - (time.monotonic() - self._last_sent)
             if wait > 0:
                 await asyncio.sleep(wait)
             r = await get_http_client().post(
                 f"https://api.twilio.com/2010-04-01/Accounts/{self.sid}/Messages.json",
-                data={"From": self.sender, "To": self.to, "Body": text[: self.MAX_CHARS]},
+                data={"From": self.sender, "To": f"whatsapp:{number}", "Body": text[: self.MAX_CHARS]},
                 auth=(self.sid, self.token),
             )
             self._last_sent = time.monotonic()
@@ -68,7 +70,21 @@ def build_channels() -> list[RelayChannel]:
             if TwilioWhatsAppChannel.configured():
                 channels.append(TwilioWhatsAppChannel())
             else:
-                logger.warning("RELAY_CHANNEL has twilio_whatsapp but TWILIO_* / OWNER_WHATSAPP are not all set")
+                logger.warning("RELAY_CHANNEL has twilio_whatsapp but TWILIO_ACCOUNT_SID / AUTH_TOKEN / WHATSAPP_FROM are not all set")
         else:
             logger.warning("Relay channel %r is not built yet; skipping", name)
     return channels
+
+
+async def send_sms(to: str, text: str) -> str | None:
+    """Plain SMS through Twilio (missed-call follow-up). Needs TWILIO_SMS_FROM."""
+    if not (settings.TWILIO_ACCOUNT_SID and settings.TWILIO_AUTH_TOKEN and settings.TWILIO_SMS_FROM):
+        raise RuntimeError("SMS not configured: set TWILIO_SMS_FROM")
+    r = await get_http_client().post(
+        f"https://api.twilio.com/2010-04-01/Accounts/{settings.TWILIO_ACCOUNT_SID}/Messages.json",
+        data={"From": settings.TWILIO_SMS_FROM, "To": to, "Body": text[:1500]},
+        auth=(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN),
+    )
+    if r.status_code >= 300:
+        raise RuntimeError(f"Twilio SMS {r.status_code}: {r.text[:300]}")
+    return r.json().get("sid")

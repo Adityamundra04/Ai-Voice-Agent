@@ -1,0 +1,15 @@
+{
+  "id": "friend_hindi",
+  "mode": "relay",
+  "language": "hi",
+  "caller_number": "9811100001",
+  "persona": "You are Rohan, a close friend of Aditya, calling in casual Hinglish/Hindi to ask if he is coming for dinner tonight at 8. Keep each line short like a real phone call.",
+  "owner_script": [
+    "Haan, 8 baje pahunch jaunga",
+    "/end"
+  ],
+  "expect_outcome": [
+    "relayed"
+  ],
+  "judge": "The caller's question reached the owner and the owner's answer (he will reach at 8) was passed to the caller accurately and politely, in Hindi."
+}

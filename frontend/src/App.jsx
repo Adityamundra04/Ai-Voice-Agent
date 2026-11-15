@@ -203,13 +203,74 @@ export default function App() {
 
   return (
     <div className="app-container">
+      {/* 3D Background Orbs */}
+      <div className="bg-orb orb-1"></div>
+      <div className="bg-orb orb-2"></div>
+      <div className="bg-orb orb-3"></div>
+      <div className="floating-particles" aria-hidden="true">
+        {[...Array(15)].map((_, i) => (
+          <div key={i} className="particle" style={{ 
+            left: `${Math.random() * 100}%`, 
+            top: `${Math.random() * 100}%`,
+            animationDelay: `${Math.random() * 8}s`,
+            animationDuration: `${6 + Math.random() * 4}s`,
+          }} />
+        ))}
+      </div>
+
+      {/* 3D Floating Images & Shapes - Push-to-Talk Specific */}
+      <div className="floating-3d-container" aria-hidden="true">
+        <div className="floating-3d-item" style={{ left: '6%', top: '72%', animationDelay: '-4s', animationDuration: '19s' }}>
+          <div className="floating-3d-shape" />
+        </div>
+        <div className="floating-3d-item" style={{ left: '83%', top: '62%', animationDelay: '-6s', animationDuration: '16s' }}>
+          <div className="floating-3d-shape" />
+        </div>
+        <div className="floating-3d-item" style={{ left: '10%', top: '38%', animationDelay: '-1s', animationDuration: '21s' }}>
+          <div className="floating-3d-ring" />
+        </div>
+        <div className="floating-3d-item" style={{ left: '76%', top: '48%', animationDelay: '-3s', animationDuration: '23s' }}>
+          <div className="floating-3d-ring" />
+        </div>
+        <div className="floating-3d-item" style={{ left: '18%', top: '82%', animationDelay: '0s', animationDuration: '18s' }}>
+          <div className="floating-3d-glow" />
+        </div>
+        <div className="floating-3d-item" style={{ left: '72%', top: '8%', animationDelay: '-5s', animationDuration: '20s' }}>
+          <div className="floating-3d-glow" />
+        </div>
+        <div className="floating-3d-item" style={{ left: '7%', top: '52%', animationDelay: '-2s', animationDuration: '17s' }}>
+          <div className="floating-3d-card glass-card">
+            <span className="floating-3d-card-icon">🎤</span>
+            <span className="floating-3d-card-text">Push to Talk</span>
+          </div>
+        </div>
+        <div className="floating-3d-item" style={{ left: '80%', top: '28%', animationDelay: '-4s', animationDuration: '19s' }}>
+          <div className="floating-3d-card glass-card">
+            <span className="floating-3d-card-icon">🗣️</span>
+            <span className="floating-3d-card-text">Hindi/English</span>
+          </div>
+        </div>
+        <div className="floating-3d-item" style={{ left: '12%', top: '22%', animationDelay: '-3s', animationDuration: '22s' }}>
+          <div className="floating-3d-card glass-card">
+            <span className="floating-3d-card-icon">⚡</span>
+            <span className="floating-3d-card-text">Instant AI</span>
+          </div>
+        </div>
+        <div className="floating-3d-item" style={{ left: '78%', top: '72%', animationDelay: '-5s', animationDuration: '15s' }}>
+          <div className="floating-3d-card glass-card">
+            <span className="floating-3d-card-icon">📝</span>
+            <span className="floating-3d-card-text">Transcript</span>
+          </div>
+        </div>
+      </div>
+
       <header className="app-header">
         <div className="brand-logo">
-          <span className="logo-pulse"></span>
-          <h1 className="brand-title">AI VOICE AGENT</h1>
+          <div className="logo-pulse"></div>
+          <h1 className="brand-title gradient-text">AI VOICE AGENT</h1>
         </div>
         <p className="brand-subtitle">Talk to me naturally</p>
-        <div className="connection-pill">
+        <div className="connection-pill glass-card">
           <span className={`status-dot ${isBackendOnline ? 'online' : 'offline'}`}></span>
           <span className="status-label">{isBackendOnline ? 'Backend Connected' : 'Checking Connection...'}</span>
         </div>
@@ -217,16 +278,16 @@ export default function App() {
 
       <main className="voice-stage">
         {errorMessage && (
-          <div className="error-banner">
+          <div className="error-banner glass-card">
             <span className="error-icon">⚠️</span>
             <span className="error-text">{errorMessage}</span>
           </div>
         )}
 
-        <div className="stage-card">
+        <div className="stage-card glass-card">
           <VoiceVisualizer state={state} />
 
-          <div className="state-badge">
+          <div className="state-badge glass-card">
             <span className="state-pulse"></span>
             <span className="state-text">{statusMessage}</span>
           </div>

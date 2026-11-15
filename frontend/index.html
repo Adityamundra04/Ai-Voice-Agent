@@ -3,10 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Voice Agent</title>
+    <title>VoiceVision Studio</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+      /* Critical inline styles to prevent flash */
+      :root {
+        --ink: #0E0E12;
+        --paper: #FFFCF7;
+        --lilac: #F1EEFF;
+        --coral: #FF5C39;
+        --blue: #2B6BFF;
+        --lime: #C6FF3D;
+        --lav: #B08CFF;
+        --sun: #FFD84D;
+        --bg: #FFFCF7;
+        --bg-alt: #F6F4FF;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body, #root { height: 100%; width: 100%; }
+      body { 
+        font-family: "Space Grotesk", "Inter", system-ui, sans-serif; 
+        background: var(--bg); 
+        color: var(--ink); 
+        -webkit-font-smoothing: antialiased;
+      }
+      .vv-preloader { 
+        position: fixed; inset: 0; z-index: 10000; 
+        background: var(--paper); 
+        display: flex; align-items: center; justify-content: center; 
+      }
+      .preloader-bg { position: absolute; inset: 0; background: linear-gradient(135deg, var(--paper), var(--lilac)); }
+    </style>
   </head>
   <body>
     <div id="root"></div>

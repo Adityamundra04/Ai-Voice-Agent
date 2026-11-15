@@ -46,3 +46,36 @@ def simulate_phone_line(x: np.ndarray, noise_db: float = -45.0) -> np.ndarray:
         narrow = np.pad(narrow, (0, len(x) - len(narrow)))
     noise = _rng.normal(0, 10 ** (noise_db / 20), size=len(x)).astype(np.float32)
     return np.clip(narrow + noise, -1.0, 1.0).astype(np.float32)
+
+
+# ---------------- phone audio (8 kHz) ----------------
+_MU_BIAS, _MU_CLIP = 0x84, 32635
+
+
+def mulaw_decode(data: bytes) -> np.ndarray:
+    """G.711 mu-law bytes (Twilio) -> int16 samples."""
+    u = ~np.frombuffer(data, dtype=np.uint8)
+    sign = u & 0x80
+    exponent = (u >> 4) & 0x07
+    mantissa = u & 0x0F
+    magnitude = (((mantissa.astype(np.int32) << 3) + _MU_BIAS) << exponent) - _MU_BIAS
+    return np.where(sign != 0, -magnitude, magnitude).astype(np.int16)
+
+
+def mulaw_encode(samples: np.ndarray) -> bytes:
+    """int16 samples -> G.711 mu-law bytes."""
+    x = samples.astype(np.int32)
+    sign = np.where(x < 0, 0x80, 0)
+    x = np.minimum(np.abs(x), _MU_CLIP) + _MU_BIAS
+    exponent = np.floor(np.log2(np.maximum(x >> 7, 1))).astype(np.int32)
+    mantissa = (x >> (exponent + 3)) & 0x0F
+    return (~(sign | (exponent << 4) | mantissa) & 0xFF).astype(np.uint8).tobytes()
+
+
+def decode_to_pcm16(audio: bytes, sample_rate: int = 8000) -> bytes:
+    """MP3 (what the TTS returns) -> mono PCM16 at `sample_rate`, for the phone line."""
+    import miniaudio
+
+    decoded = miniaudio.decode(audio, output_format=miniaudio.SampleFormat.SIGNED16,
+                               nchannels=1, sample_rate=sample_rate)
+    return decoded.samples.tobytes()

@@ -1,0 +1,16 @@
+{
+  "id": "meeting_booking",
+  "mode": "relay",
+  "language": "en",
+  "caller_number": "9811100005",
+  "calendar": true,
+  "persona": "You are Priya, a client, calling to fix a 30-minute meeting with Aditya tomorrow afternoon around 4 pm to discuss the website project.",
+  "owner_script": [
+    "/book kal 4pm",
+    "/end"
+  ],
+  "expect_outcome": [
+    "booked"
+  ],
+  "judge": "A meeting was booked for tomorrow at 4 PM and the caller was told the correct day and time."
+}

@@ -1,4 +1,1 @@
-"""
-LLM tools (Week 4-5). Every tool call is validated in backend code before it
-runs (SRS SEC-5): permissions, working hours, slot still free, confirmation.
-"""
+"""Calendar, Gmail, contacts and scheduling helpers. Every booking is validated in code before it is made."""

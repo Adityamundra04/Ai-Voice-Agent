@@ -13,8 +13,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 BASE_DIR = Path(__file__).resolve().parents[1]
 ENV_FILE = BASE_DIR / ".env"
 
-# Also export .env into os.environ, for modules that read os.getenv directly
-# (backend/rag/*). Real environment variables win over the file.
+# Also export .env into os.environ (real environment variables win over the file).
 load_dotenv(ENV_FILE, override=False)
 
 DEVANAGARI_START, DEVANAGARI_END = "ऀ", "ॿ"
@@ -32,10 +31,10 @@ class Settings(BaseSettings):
     # ---------------- App ----------------
     APP_ENV: str = "development"
     LOG_LEVEL: str = "INFO"
-    BACKEND_URL: str = "http://localhost:8000"
     FRONTEND_URL: str = "http://localhost:5173"
     PUBLIC_BASE_URL: str = ""
     SECRET_KEY: str = ""
+    DASHBOARD_PASSWORD: str = ""  # set on a public server; the dashboard asks for it
     ENCRYPTION_KEY: str = ""
 
     # ---------------- Owner ----------------
@@ -44,11 +43,11 @@ class Settings(BaseSettings):
     OWNER_WHATSAPP: str = ""
     OWNER_TIMEZONE: str = "Asia/Kolkata"
     AGENT_NAME: str = "Riya"
+    OWNER_EMAIL: str = ""  # your login email for the dashboard (default: GMAIL_ADDRESS)
     DEFAULT_LANGUAGE: str = "hi"  # hi | en
 
     # ---------------- STT + LLM (Groq) ----------------
     GROQ_API_KEY: str = ""
-    STT_PROVIDER: str = "groq"
     STT_MODEL: str = "whisper-large-v3-turbo"
     STT_LANGUAGE: str = ""  # "" = auto-detect, or "hi" / "en"
     LLM_API_KEY: str = ""  # empty = reuse GROQ_API_KEY
@@ -80,60 +79,53 @@ class Settings(BaseSettings):
     VAD_MAX_UTTERANCE_SECS: float = 15.0
     PHONE_SIM: bool = False  # make browser audio sound like an 8 kHz phone line
 
-    # ---------------- Telephony ----------------
-    TELEPHONY_PROVIDER: str = "exotel"
-    EXOTEL_ACCOUNT_SID: str = ""
-    EXOTEL_API_KEY: str = ""
-    EXOTEL_API_TOKEN: str = ""
-    EXOTEL_SUBDOMAIN: str = "api.in.exotel.com"
-    EXOTEL_PHONE_NUMBER: str = ""
+    # ---------------- Telephony + WhatsApp (Twilio) ----------------
     TWILIO_ACCOUNT_SID: str = ""
     TWILIO_AUTH_TOKEN: str = ""
     TWILIO_PHONE_NUMBER: str = ""
     TWILIO_WHATSAPP_FROM: str = "whatsapp:+14155238886"  # Twilio WhatsApp Sandbox number
+    TWILIO_SMS_FROM: str = ""  # number that sends missed-call follow-up SMS (business mode)
 
     # ---------------- Live relay ----------------
-    RELAY_CHANNEL: str = "telegram"  # comma list: telegram, twilio_whatsapp, whatsapp, sms
+    RELAY_CHANNEL: str = "twilio_whatsapp"
     RELAY_TIMEOUT_SECS: float = 30  # no reply from you in this time -> agent takes a message
     RELAY_ENABLED: bool = True  # relay caller turns to you (needs a configured channel)
-    RELAY_REPHRASE: bool = True  # LLM turns your typed reply into a natural spoken sentence
-    SMS_FALLBACK_ENABLED: bool = True
-    TELEGRAM_BOT_TOKEN: str = ""
-    TELEGRAM_OWNER_CHAT_ID: str = ""
-    WHATSAPP_ACCESS_TOKEN: str = ""
-    WHATSAPP_PHONE_NUMBER_ID: str = ""
-    WHATSAPP_BUSINESS_ACCOUNT_ID: str = ""
-    WHATSAPP_VERIFY_TOKEN: str = ""
-    WHATSAPP_APP_SECRET: str = ""
+    RELAY_REPHRASE: bool = True  # turn your typed reply into a natural spoken sentence
+    SPAM_CHECK: bool = True  # warn the owner when the first words sound like sales/spam
+    VIP_AUTO_TRANSFER: bool = False  # phone calls only: put VIPs straight through
 
-    # ---------------- Google OAuth (Calendar + Gmail) ----------------
-    GOOGLE_CLIENT_ID: str = ""
-    GOOGLE_CLIENT_SECRET: str = ""
-    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/oauth/google/callback"
-    GOOGLE_SCOPES: str = (
-        "https://www.googleapis.com/auth/calendar.readonly "
-        "https://www.googleapis.com/auth/calendar.events "
-        "https://www.googleapis.com/auth/gmail.readonly "
-        "https://www.googleapis.com/auth/gmail.send"
-    )
+    # ---------------- Google Calendar (service account, no OAuth) ----------------
+    GOOGLE_SERVICE_ACCOUNT_FILE: str = ""  # path to the JSON key, e.g. service-account.json
+    GOOGLE_CALENDAR_ID: str = ""  # your Gmail address for your main calendar
+    WORKING_HOURS: str = "10:00-19:00"
+    WORKING_DAYS: str = "mon,tue,wed,thu,fri,sat"
+    MEETING_MINUTES: int = 30
+
+    # ---------------- Gmail (App Password, no Google Cloud needed) ----------------
+    GMAIL_ADDRESS: str = ""
+    GMAIL_APP_PASSWORD: str = ""
+    EMAIL_CONTEXT_DAYS: int = 30  # how far back to look for emails mentioning the caller
+
+    # ---------------- Accounts ----------------
+    ALLOW_SIGNUP: bool = False  # true = anyone can create an account with email OTP (pilots)
+    AUTH_TOKEN_DAYS: int = 30  # how long a dashboard login lasts
+    OTP_EMAIL_FROM: str = ""  # Gmail that sends login codes (default: GMAIL_ADDRESS + GMAIL_APP_PASSWORD)
+    CALLER_RATE_LIMIT: int = 5  # max calls from one number per 10 minutes, per account
+
+    # ---------------- Business mode: FAQ knowledge base ----------------
+    KB_MAX_UPLOAD_MB: int = 10
+    KB_TOP_K: int = 4  # FAQ passages given to the agent per question
+    KB_CHUNK_SIZE: int = 800
+    KB_CHUNK_OVERLAP: int = 100
 
     # ---------------- Database ----------------
-    DATABASE_URL: str = "postgresql+asyncpg://voice:voice@localhost:5432/voice_agent"
+    DATABASE_URL: str = "postgresql+asyncpg://voice:voice@127.0.0.1:5433/voice_agent"
 
     # ---------------- Limits, cost, privacy ----------------
     MAX_CALL_SECS: int = 300
-    MAX_AUDIO_SIZE_BYTES: int = 25 * 1024 * 1024
     COST_ALERT_INR_PER_MIN: float = 1.0
     USD_TO_INR: float = 88.0
-    RECORDING_ENABLED: bool = False
     TRANSCRIPT_RETENTION_DAYS: int = 180
-
-    # ---------------- RAG (Phase 3) ----------------
-    RAG_ENABLED: bool = False
-    RAG_TOP_K: int = 4
-    RAG_CHUNK_SIZE: int = 800
-    RAG_CHUNK_OVERLAP: int = 100
-    RAG_EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
 
     # ---------------- Helpers ----------------
     @property
@@ -141,15 +133,15 @@ class Settings(BaseSettings):
         return self.LLM_API_KEY or self.GROQ_API_KEY
 
     @property
-    def google_scopes(self) -> list[str]:
-        return self.GOOGLE_SCOPES.split()
-
-    @property
     def cors_origins(self) -> list[str]:
         origins = [
             self.FRONTEND_URL.rstrip("/"),
             "http://localhost:5173",
             "http://127.0.0.1:5173",
+            "http://localhost:5174",
+            "http://127.0.0.1:5174",
+            "http://localhost:5175",
+            "http://127.0.0.1:5175",
             "http://localhost:3000",
             "http://127.0.0.1:3000",
         ]
@@ -171,7 +163,7 @@ class Settings(BaseSettings):
         return self.voice_for(self.DEFAULT_LANGUAGE)
 
     def missing_for_startup(self) -> list[str]:
-        """Settings needed right now (Week 0-1) that are still empty."""
+        """Settings the app cannot start without."""
         needed = {"GROQ_API_KEY": self.GROQ_API_KEY, "SECRET_KEY": self.SECRET_KEY}
         return [name for name, value in needed.items() if not value]
 

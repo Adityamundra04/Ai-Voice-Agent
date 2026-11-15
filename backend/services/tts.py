@@ -72,11 +72,102 @@ class OpenAITTSProvider(TTSProvider):
             return response.content
 
 
+class GoogleTTSProvider(TTSProvider):
+    """Google Cloud Text-to-Speech (WaveNet), signed in with a service account. 4M chars/month free."""
+
+    SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+    URL = "https://texttospeech.googleapis.com/v1/text:synthesize"
+
+    def __init__(self):
+        from backend.services.google_auth import ServiceAccountAuth, load_service_account
+
+        sa = load_service_account(settings.GOOGLE_TTS_CREDENTIALS or settings.GOOGLE_SERVICE_ACCOUNT_FILE)
+        if not sa:
+            raise ValueError("Google TTS needs GOOGLE_TTS_CREDENTIALS (or GOOGLE_SERVICE_ACCOUNT_FILE)")
+        self.auth = ServiceAccountAuth(sa, self.SCOPE)
+
+    async def synthesize(self, text: str, voice: str | None = None) -> bytes:
+        import base64
+
+        from backend.services.llm import get_http_client
+
+        is_google_voice = bool(voice) and any(k in voice for k in ("-Wavenet-", "-Standard-", "-Neural2-", "-Chirp"))
+        name = voice if is_google_voice else google_voice_for_text(text)  # Edge names don't work here
+        body = {"input": {"text": text}, "voice": {"languageCode": name[:5], "name": name},
+                "audioConfig": {"audioEncoding": "MP3"}}
+        r = await get_http_client().post(self.URL, json=body,
+                                         headers={"Authorization": f"Bearer {await self.auth.token()}"})
+        if r.status_code != 200:
+            raise RuntimeError(f"Google TTS error {r.status_code}: {r.text[:200]}")
+        return base64.b64decode(r.json()["audioContent"])
+
+
+_google: GoogleTTSProvider | None = None
+
+
+def google_voice_for_text(text: str) -> str:
+    """Google voice for a text: the Hindi voice for Devanagari script, else the English one."""
+    from backend.config import DEVANAGARI_END, DEVANAGARI_START
+
+    if any(DEVANAGARI_START <= ch <= DEVANAGARI_END for ch in text):
+        return settings.GOOGLE_TTS_VOICE_HI
+    return settings.GOOGLE_TTS_VOICE_EN
+
+
+# Edge is free but Microsoft sometimes rejects it (HTTP 403). After a failure we skip it for a while.
+_edge_down_until = 0.0
+EDGE_PAUSE_SECS = 600
+
+
+def mark_failed(provider: "TTSProvider") -> None:
+    global _edge_down_until
+    if isinstance(provider, EdgeTTSProvider):
+        import time
+
+        _edge_down_until = time.monotonic() + EDGE_PAUSE_SECS
+
+
+def edge_down() -> bool:
+    import time
+
+    return time.monotonic() < _edge_down_until
+
+
+def google_backup() -> "GoogleTTSProvider | None":
+    """Google voices as a backup, if a Google key file exists (needs the Text-to-Speech API enabled)."""
+    global _google
+    if _google is None:
+        try:
+            _google = GoogleTTSProvider()
+        except Exception:
+            return None
+    return _google
+
+
+def backup_providers(primary: "TTSProvider") -> list["TTSProvider"]:
+    """Voices to try when `primary` fails: Edge for a paid voice, Google for Edge."""
+    if isinstance(primary, EdgeTTSProvider):
+        backup = google_backup()
+        return [backup] if backup is not None else []
+    return [EdgeTTSProvider()]
+
+
 def get_tts_provider() -> TTSProvider:
-    """Factory function returning the configured TTS provider."""
+    """Factory function returning the configured TTS provider (Edge if the choice is not usable)."""
+    global _google
     provider_name = settings.TTS_PROVIDER.lower().strip()
     if provider_name == "openai":
         return OpenAITTSProvider()
+    if provider_name == "edge" and edge_down() and google_backup() is not None:
+        return google_backup()  # Edge failed recently: use Google until the pause is over
+    if provider_name == "google":
+        try:
+            _google = _google or GoogleTTSProvider()
+            return _google
+        except ValueError as exc:
+            import logging
+
+            logging.getLogger("ai_voice_agent.tts").warning("%s; using Edge voices", exc)
     return EdgeTTSProvider()
 
 

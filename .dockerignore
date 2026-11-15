@@ -7,8 +7,6 @@ __pycache__
 *.pyc
 frontend/node_modules
 frontend/dist
-data
-recordings
-eval
-_to_delete
+eval/reports
 tests
+service-account*.json

@@ -1,5 +1,5 @@
 """
-Voice activity detection (SRS CONV-3, CONV-4).
+Voice activity detection.
 
 SileroVAD: small neural model (ONNX, ~2 MB), robust to noise. Downloaded on first use.
 EnergyVAD: loudness-based fallback when onnxruntime or the model is unavailable.

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -7,10 +8,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from backend.accounts.retention import run_forever as run_retention
 from backend.config import settings
+from backend.db.base import dispose_engine
+from backend.db.recorder import recorder
+from backend.routes.account import router as account_router
+from backend.routes.business import router as business_router
+from backend.routes.calls import router as calls_router
+from backend.routes.contacts import router as contacts_router
 from backend.routes.health import router as health_router
+from backend.routes.integrations import router as integrations_router
+from backend.routes.metrics import router as metrics_router
+from backend.routes.settings_api import router as settings_router
 from backend.routes.stream import router as stream_router
-from backend.routes.voice import router as voice_router
+from backend.routes.telephony import router as telephony_router
 from backend.routes.webhooks import router as webhooks_router
 from backend.services.llm import close_http_client
 
@@ -27,14 +38,19 @@ async def lifespan(_: FastAPI):
         logger.warning("Missing settings in .env: %s (see .env.example)", ", ".join(missing))
     logger.info("Agent %s for %s | LLM %s | TTS %s", settings.AGENT_NAME,
                 settings.OWNER_NAME, settings.LLM_MODEL, settings.TTS_PROVIDER)
+    await recorder.start()
+    retention = asyncio.create_task(run_retention())  # deletes old transcripts daily (DPDP)
     yield
+    retention.cancel()
+    await recorder.stop()
+    await dispose_engine()
     await close_http_client()
 
 
 app = FastAPI(
     title="AI Voice Call Agent API",
     description="Hindi/English voice call agent with live WhatsApp relay",
-    version="0.1.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
@@ -42,6 +58,8 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
+    # Allow any localhost/127.0.0.1 dev port (Vite picks a free port automatically)
+    allow_origin_regex=r"https?://(localhost|127\.0\.0\.1)(:\d+)?",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -92,9 +110,16 @@ async def general_exception_handler(request: Request, exc: Exception):
 
 # Register routers
 app.include_router(health_router)
-app.include_router(voice_router)
 app.include_router(stream_router)
+app.include_router(telephony_router)
 app.include_router(webhooks_router)
+app.include_router(calls_router)
+app.include_router(contacts_router)
+app.include_router(settings_router)
+app.include_router(integrations_router)
+app.include_router(metrics_router)
+app.include_router(account_router)
+app.include_router(business_router)
 
 
 @app.get("/")

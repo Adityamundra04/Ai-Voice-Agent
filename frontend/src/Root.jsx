@@ -1,20 +1,51 @@
-import React, { useState } from 'react';
+import React from 'react';
+import { BrowserRouter, Routes, Route, Link, Navigate } from 'react-router-dom';
 import App from './App';
 import LiveCall from './components/LiveCall';
+import StartPage from './components/StartPage';
+import ProjectInquiry from './components/ProjectInquiry';
 
-export default function Root() {
-  const [mode, setMode] = useState('live');
+function Root() {
   return (
-    <div className="app-container">
-      <nav className="mode-tabs">
-        <button className={`mode-tab ${mode === 'live' ? 'active' : ''}`} onClick={() => setMode('live')}>
-          Live call
-        </button>
-        <button className={`mode-tab ${mode === 'ptt' ? 'active' : ''}`} onClick={() => setMode('ptt')}>
-          Push-to-talk (old)
-        </button>
+    <BrowserRouter>
+      <div className="app-root">
+        <Routes>
+          {/* Landing page - shows StartPage with preloader */}
+          <Route path="/" element={<StartPage />} />
+
+          {/* Project Inquiry Page */}
+          <Route path="/start-project" element={<ProjectInquiry />} />
+
+          {/* Voice agent dashboards */}
+          <Route path="/app/live" element={<AppShell mode="live" />} />
+          <Route path="/app/ptt" element={<AppShell mode="ptt" />} />
+
+          {/* Fallback - redirect to home */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </div>
+    </BrowserRouter>
+  );
+}
+
+// Shared shell for the voice agent dashboards
+function AppShell({ mode }) {
+  return (
+    <div className="app-shell">
+      <nav className="mode-tabs glass-card" aria-label="Voice agent modes">
+        <Link to="/app/live" className={`mode-tab ${mode === 'live' ? 'active' : ''} btn-3d`}>
+          <span className="mode-tab__icon" aria-hidden="true">📞</span>
+          <span className="mode-tab__label">Live call</span>
+        </Link>
+        <span className="mode-tabs__divider" aria-hidden="true" />
+        <Link to="/app/ptt" className={`mode-tab ${mode === 'ptt' ? 'active' : ''} btn-3d`}>
+          <span className="mode-tab__icon" aria-hidden="true">🎤</span>
+          <span className="mode-tab__label">Push-to-talk</span>
+        </Link>
       </nav>
       {mode === 'live' ? <LiveCall /> : <App />}
     </div>
   );
 }
+
+export default Root;

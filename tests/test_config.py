@@ -17,8 +17,8 @@ def make(**env):
 def test_defaults_are_safe():
     s = make()
     assert s.LLM_MODEL == "openai/gpt-oss-20b"
-    assert s.RAG_ENABLED is False
-    assert s.RELAY_TIMEOUT_SECS == 20
+    assert s.RELAY_CHANNEL == "twilio_whatsapp"
+    assert s.RELAY_TIMEOUT_SECS == 30
 
 
 def test_llm_key_falls_back_to_groq_key():

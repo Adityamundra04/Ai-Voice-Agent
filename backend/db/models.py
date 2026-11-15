@@ -1,6 +1,6 @@
 """
-Database tables (SRS section 8). Multi-tenant: every row has user_id and every
-query must filter by it (SRS SEC-10). Migrations: Alembic (Week 3).
+Database tables. Multi-tenant: every row has user_id and every
+query must filter by it. Migrations: Alembic.
 """
 
 import uuid
@@ -38,8 +38,18 @@ class AgentProfile(TimestampMixin, Base):
     tone: Mapped[str | None] = mapped_column(String(60))
     rules: Mapped[str | None] = mapped_column(Text)
     relay_timeout_s: Mapped[int] = mapped_column(Integer, default=20)
-    working_hours: Mapped[dict | None] = mapped_column(JSON)
+    working_hours: Mapped[dict | None] = mapped_column(JSON)  # "10:00-19:00"
     max_call_s: Mapped[int] = mapped_column(Integer, default=300)
+    # everything the owner can change from the dashboard (empty = use .env defaults)
+    mode: Mapped[str] = mapped_column(String(10), default="personal")  # personal | business
+    default_language: Mapped[str | None] = mapped_column(String(5))
+    relay_enabled: Mapped[bool | None] = mapped_column(Boolean)
+    rephrase: Mapped[bool | None] = mapped_column(Boolean)
+    spam_check: Mapped[bool | None] = mapped_column(Boolean)
+    vip_auto_transfer: Mapped[bool | None] = mapped_column(Boolean)
+    working_days: Mapped[str | None] = mapped_column(String(40))
+    meeting_minutes: Mapped[int | None] = mapped_column(Integer)
+    tools: Mapped[dict | None] = mapped_column(JSON)  # {"calendar": true, "gmail": true, ...}
 
 
 class PhoneNumber(TimestampMixin, Base):
@@ -69,6 +79,7 @@ class Integration(TimestampMixin, Base):
     type: Mapped[str] = mapped_column(String(20))  # google | whatsapp | telegram
     encrypted_tokens: Mapped[str | None] = mapped_column(Text)  # Fernet, ENCRYPTION_KEY
     scopes: Mapped[str | None] = mapped_column(Text)
+    config: Mapped[dict | None] = mapped_column(JSON)  # non-secret settings, e.g. calendar_id, address
 
 
 class Call(TimestampMixin, Base):
@@ -104,7 +115,7 @@ class RelayMessage(Base):
     call_id: Mapped[str] = mapped_column(ForeignKey("calls.id", ondelete="CASCADE"), index=True)
     user_id: Mapped[str] = mapped_column(String(36), index=True)
     direction: Mapped[str] = mapped_column(String(3))  # out | in
-    channel: Mapped[str] = mapped_column(String(10))  # whatsapp | sms | telegram
+    channel: Mapped[str] = mapped_column(String(40))  # twilio_whatsapp | sms | telegram (comma list)
     body: Mapped[str] = mapped_column(Text)
     provider_msg_id: Mapped[str | None] = mapped_column(String(120))
     status: Mapped[str | None] = mapped_column(String(20))
@@ -160,7 +171,80 @@ class AuditLog(Base):
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(String(36), index=True)
-    actor: Mapped[str] = mapped_column(String(40))  # owner | agent | system
+    actor: Mapped[str] = mapped_column(String(255))  # email of the person, or owner | agent | system
     action: Mapped[str] = mapped_column(String(60))
     details: Mapped[dict | None] = mapped_column(JSON)
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------------- Login ----------------
+class LoginCode(Base):
+    """One-time login codes (email OTP). Only a hash of the code is stored."""
+    __tablename__ = "login_codes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Membership(TimestampMixin, Base):
+    """Staff who can log in to a business account. business_id = the owner's user id."""
+    __tablename__ = "memberships"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    business_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    name: Mapped[str | None] = mapped_column(String(120))
+    role: Mapped[str] = mapped_column(String(10), default="staff")  # admin | staff
+
+
+# ---------------- Business mode ----------------
+class BusinessProfile(TimestampMixin, Base):
+    __tablename__ = "business_profiles"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str | None] = mapped_column(String(40))  # clinic | salon | coaching | other
+    address: Mapped[str | None] = mapped_column(Text)
+    about: Mapped[str | None] = mapped_column(Text)
+    hours: Mapped[dict | None] = mapped_column(JSON)  # {"mon": "10:00-19:00", ..., "sun": ""}
+    services: Mapped[list | None] = mapped_column(JSON)  # [{"name", "minutes", "price"}]
+    fees_note: Mapped[str | None] = mapped_column(Text)
+    slot_capacity: Mapped[int] = mapped_column(Integer, default=1)  # parallel appointments
+    booking_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    faq_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    staff_phone: Mapped[str | None] = mapped_column(String(20))  # transfer target
+    staff_whatsapp: Mapped[str | None] = mapped_column(Text)  # comma list, handoff messages
+    followup_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    followup_text: Mapped[str | None] = mapped_column(Text)
+
+
+class Appointment(TimestampMixin, Base):
+    __tablename__ = "appointments"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    call_id: Mapped[str | None] = mapped_column(ForeignKey("calls.id", ondelete="SET NULL"), index=True)
+    service: Mapped[str] = mapped_column(String(120))
+    start: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    customer_name: Mapped[str | None] = mapped_column(String(120))
+    customer_phone: Mapped[str | None] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(12), default="confirmed")  # confirmed | cancelled | done
+    notes: Mapped[str | None] = mapped_column(Text)
+
+
+class KBDocument(TimestampMixin, Base):
+    __tablename__ = "kb_documents"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    chars: Mapped[int] = mapped_column(Integer, default=0)
+    chunks: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class KBChunk(Base):
+    __tablename__ = "kb_chunks"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    document_id: Mapped[str] = mapped_column(ForeignKey("kb_documents.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    idx: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)

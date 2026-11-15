@@ -1,6 +1,15 @@
 // Live call client: streams the microphone to /ws/browser and plays the
 // agent's audio replies in order. Stops playback instantly on interrupt.
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
+// Empty string = same origin (Vite dev proxy handles it in dev).
+// Set VITE_BACKEND_URL to point at an absolute backend in production.
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
+
+// Resolve the websocket base from the current page when no explicit URL is set.
+function wsBase() {
+  if (BACKEND_URL) return BACKEND_URL.replace(/^http/, 'ws');
+  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${proto}://${window.location.host}`;
+}
 
 export class LiveCallClient {
   constructor({ phoneSim = false, relay = true, onEvent = () => {} } = {}) {
@@ -16,7 +25,7 @@ export class LiveCallClient {
 
   async start() {
     const query = new URLSearchParams({ phone: String(this.phoneSim), relay: String(this.relay) });
-    const url = `${BACKEND_URL.replace(/^http/, 'ws')}/ws/browser?${query}`;
+    const url = `${wsBase()}/ws/browser?${query}`;
     this.ws = new WebSocket(url);
     this.ws.binaryType = 'arraybuffer';
     await new Promise((resolve, reject) => {

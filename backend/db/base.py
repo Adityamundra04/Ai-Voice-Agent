@@ -29,6 +29,19 @@ def get_engine() -> AsyncEngine:
     return _engine
 
 
+def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
+    get_engine()
+    assert _sessionmaker is not None
+    return _sessionmaker
+
+
+async def dispose_engine() -> None:
+    global _engine, _sessionmaker
+    if _engine is not None:
+        await _engine.dispose()
+    _engine, _sessionmaker = None, None
+
+
 async def get_session() -> AsyncIterator[AsyncSession]:
     """FastAPI dependency: `session: AsyncSession = Depends(get_session)`."""
     get_engine()

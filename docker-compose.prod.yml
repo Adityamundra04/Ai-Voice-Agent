@@ -1,0 +1,66 @@
+# Production on one small VPS (e.g. 2 vCPU / 4 GB in Mumbai for low latency to Indian callers).
+#
+#   1. Point your domain's DNS A record at the server; open ports 80 and 443.
+#   2. Copy the project and your .env to the server. In .env set:
+#        DOMAIN=agent.example.com
+#        PUBLIC_BASE_URL=https://agent.example.com
+#        FRONTEND_URL=https://agent.example.com
+#        APP_ENV=production
+#        DASHBOARD_PASSWORD=<strong password>      (required: the dashboard is on the internet)
+#        POSTGRES_PASSWORD=<strong password>
+#   3. docker compose -f docker-compose.prod.yml up -d --build
+#   4. docker compose -f docker-compose.prod.yml exec backend alembic upgrade head
+#   5. Update the Twilio webhooks to https://agent.example.com/... (python -m backend.tools.phone_urls)
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voice
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: voice_agent
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voice -d voice_agent"]
+      interval: 5s
+      retries: 10
+    # no ports: the database is reachable only from the backend
+
+  backend:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://voice:${POSTGRES_PASSWORD}@db:5432/voice_agent
+    volumes:
+      - ./service-account.json:/app/service-account.json:ro
+      - models:/app/backend/pipeline/models
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+      args:
+        PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?set PUBLIC_BASE_URL in .env}
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  models:
+  caddy_data:
+  caddy_config:

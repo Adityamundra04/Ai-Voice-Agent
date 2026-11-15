@@ -1,0 +1,12 @@
+{
+  "id": "business_booking",
+  "mode": "business",
+  "language": "en",
+  "caller_number": "9811100009",
+  "persona": "You are Ravi. You want a haircut tomorrow around 4 pm at Glow Salon. Give your name when asked and confirm when the assistant reads the booking back.",
+  "expect_outcome": [
+    "booked"
+  ],
+  "expect_appointment": true,
+  "judge": "A haircut appointment was booked for tomorrow near 4 PM in Ravi's name, after the agent confirmed the details with the caller."
+}

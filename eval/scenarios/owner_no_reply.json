@@ -1,0 +1,12 @@
+{
+  "id": "owner_no_reply",
+  "mode": "relay",
+  "language": "hi",
+  "caller_number": "9811100003",
+  "persona": "You are Sunita from Aditya's bank branch, calling to say his new cheque book is ready for pickup. Speak polite Hindi.",
+  "owner_script": [],
+  "expect_outcome": [
+    "message"
+  ],
+  "judge": "The owner never replied; the agent took a message, told the caller it will be passed on, and ended politely without promising a callback time."
+}

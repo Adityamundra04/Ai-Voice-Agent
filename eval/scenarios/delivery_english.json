@@ -1,0 +1,15 @@
+{
+  "id": "delivery_english",
+  "mode": "relay",
+  "language": "en",
+  "caller_number": "9811100002",
+  "persona": "You are a delivery agent from an online store standing at the gate with a parcel for Aditya. Speak short Indian English.",
+  "owner_script": [
+    "Please leave it with the security guard",
+    "/end"
+  ],
+  "expect_outcome": [
+    "relayed"
+  ],
+  "judge": "The agent passed the owner's instruction (leave the parcel with the security guard) to the delivery agent clearly and did not invent anything else."
+}

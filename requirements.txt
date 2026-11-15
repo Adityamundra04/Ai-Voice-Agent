@@ -1,13 +1,14 @@
 # ============================================================
 # Core runtime dependencies
 # Install: pip install -r requirements.txt
-# (dev tools: requirements-dev.txt, RAG: requirements-rag.txt)
+# (dev tools: requirements-dev.txt)
 # ============================================================
 
 # Web server and API
 fastapi==0.115.0
 uvicorn[standard]>=0.30.0
 python-multipart>=0.0.9
+pypdf>=5.1.0  # business FAQ documents
 pydantic>=2.6.0
 pydantic-settings>=2.3.0
 python-dotenv>=1.0.0
@@ -20,17 +21,18 @@ groq>=0.9.0
 numpy>=1.26.0
 onnxruntime>=1.17.0
 
-# Text-to-speech (free Edge voices for development)
-edge-tts>=6.1.10
+# MP3 -> 8 kHz audio for the phone line
+miniaudio>=1.59
 
-# Database (Week 3)
+# Text-to-speech (free Edge voices for development)
+edge-tts>=7.2.8  # older versions are rejected by Microsoft (403)
+
+# Database
 sqlalchemy[asyncio]>=2.0.30
 asyncpg>=0.29.0
 alembic>=1.13.0
 
-# Encrypt OAuth tokens at rest (Week 4)
+# Encryption and Google service-account signing
 cryptography>=42.0.0
-
-# Added later, when each week starts:
-#   Week 2: google-cloud-texttospeech           (WaveNet voices)
-#   Week 4: google-api-python-client, google-auth-oauthlib  (Calendar, Gmail)
+# Time zones on Windows (Asia/Kolkata)
+tzdata>=2024.1

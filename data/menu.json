@@ -1,0 +1,41 @@
+[
+  {
+    "id": "personal",
+    "name": "Personal Plan",
+    "price": 499,
+    "currency": "INR",
+    "interval": "/month",
+    "description": "AI assistant that screens callers and relays messages to WhatsApp.",
+    "emoji": "",
+    "image": null,
+    "category": "Personal",
+    "available": true,
+    "tags": ["call-screening", "whatsapp-relay", "spam-detection"]
+  },
+  {
+    "id": "business",
+    "name": "Business Plan",
+    "price": 999,
+    "currency": "INR",
+    "interval": "/month",
+    "description": "Receptionist agent with FAQ knowledge base and appointment booking.",
+    "emoji": "",
+    "image": null,
+    "category": "Business",
+    "available": true,
+    "tags": ["faq", "appointment-booking", "staff-handoff", "follow-up-sms"]
+  },
+  {
+    "id": "pro",
+    "name": "Pro Plan",
+    "price": 1999,
+    "currency": "INR",
+    "interval": "/month",
+    "description": "Multi-user dashboard with team roles, Gmail context and data export.",
+    "emoji": "",
+    "image": null,
+    "category": "Pro",
+    "available": true,
+    "tags": ["multi-user", "gmail-context", "data-export", "audit-log"]
+  }
+]

@@ -41,14 +41,7 @@ npm-debug.log*
 # ============================================================
 # Data, models and generated files (can be large or private)
 # ============================================================
-data/*
-!data/.gitkeep
-backend/rag/vectorstore/*
-!backend/rag/vectorstore/__init__.py
-recordings/
 backend/pipeline/models/
-eval/audio/*
-!eval/audio/.gitkeep
 eval/reports/*
 !eval/reports/.gitkeep
 *.wav
@@ -71,4 +64,3 @@ desktop.ini
 # ============================================================
 # Local scratch
 # ============================================================
-_to_delete/

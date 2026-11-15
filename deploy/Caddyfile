@@ -1,0 +1,25 @@
+# Production web server: automatic HTTPS (Let's Encrypt) for your domain.
+# DOMAIN comes from .env (e.g. DOMAIN=agent.example.com) and its DNS A record must point at this server.
+{$DOMAIN} {
+	encode gzip
+
+	# Backend: API, live-call and phone WebSockets, Twilio webhooks, health check
+	@backend path /api/* /ws/* /webhooks/* /telephony/* /health* /docs* /openapi.json
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	# Dashboard / test client (built React app)
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+}

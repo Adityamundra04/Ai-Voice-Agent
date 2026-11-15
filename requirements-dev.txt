@@ -4,3 +4,5 @@
 pytest>=8.0.0
 pytest-asyncio>=0.23.0
 ruff>=0.5.0
+aiosqlite>=0.20.0  # in-memory database for tests
+pip-audit>=2.7.0  # dependency vulnerability scan: pip-audit -r requirements.txt

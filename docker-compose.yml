@@ -9,7 +9,8 @@ services:
       POSTGRES_PASSWORD: voice
       POSTGRES_DB: voice_agent
     ports:
-      - "5432:5432"
+      # 5433 on your computer, so it never clashes with a PostgreSQL installed on Windows (5432)
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

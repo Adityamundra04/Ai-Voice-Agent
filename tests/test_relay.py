@@ -23,7 +23,7 @@ class FakeChannel(RelayChannel):
     def __init__(self):
         self.sent: list[str] = []
 
-    async def send(self, text):
+    async def send(self, text, to=None):
         self.sent.append(text)
         return "SM123"
 
@@ -105,7 +105,7 @@ def twilio_env(monkeypatch):
     monkeypatch.setattr(settings, "PUBLIC_BASE_URL", "https://example.ngrok.app")
     received = []
 
-    async def fake_handle(text):
+    async def fake_handle(text, profile=None):
         received.append(text)
 
     monkeypatch.setattr(relay_mod.relay_hub, "handle_owner_message", fake_handle)

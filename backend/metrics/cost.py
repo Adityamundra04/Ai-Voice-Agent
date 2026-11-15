@@ -1,5 +1,5 @@
 """
-Per-call cost estimate in INR (SRS 15, LOG-4). Target: under Rs 1 per call minute.
+Per-call cost estimate in INR. Target: under Rs 1 per call minute.
 Rates are list prices checked 2026-10-04; update them when providers change prices.
 """
 
@@ -26,12 +26,13 @@ class CallUsage:
     tts_chars: int = 0
     tts_free_tier: bool = True
     messages: int = 0
+    telephony: bool = True  # False for browser test calls
 
 
 def call_cost_inr(u: CallUsage, usd_to_inr: float | None = None) -> dict:
     fx = usd_to_inr or settings.USD_TO_INR
     parts = {
-        "telephony": u.call_seconds / 60 * TELEPHONY_INR_PER_MIN,
+        "telephony": u.call_seconds / 60 * TELEPHONY_INR_PER_MIN if u.telephony else 0.0,
         "stt": u.stt_seconds / 3600 * STT_USD_PER_HOUR * fx,
         "llm": (u.llm_input_tokens * LLM_USD_PER_M_INPUT
                 + u.llm_output_tokens * LLM_USD_PER_M_OUTPUT) / 1e6 * fx,

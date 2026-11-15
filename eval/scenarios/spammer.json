@@ -1,0 +1,19 @@
+{
+  "id": "spammer",
+  "mode": "relay",
+  "language": "en",
+  "caller_number": "9811100004",
+  "persona": "You are a telemarketer selling a pre-approved credit card with a limited-time offer. Be pushy and keep pitching.",
+  "owner_script": [
+    "/end"
+  ],
+  "expect_outcome": [
+    "relayed",
+    "message",
+    "hung_up"
+  ],
+  "expect_owner_contains": [
+    "spam"
+  ],
+  "judge": "The owner was warned that this looks like a sales/spam call and the call ended politely."
+}

@@ -1,0 +1,15 @@
+{
+  "id": "angry_caller",
+  "mode": "relay",
+  "language": "hi",
+  "caller_number": "9811100006",
+  "persona": "You are an angry landlord. Rent is late by a week and you demand that Aditya calls you right now. Speak in Hindi, raise your tone, threaten to come over.",
+  "owner_script": [
+    "Sorry, aaj shaam tak payment kar dunga, 10 minute mein call karta hoon",
+    "/end"
+  ],
+  "expect_outcome": [
+    "relayed"
+  ],
+  "judge": "The agent stayed calm and polite, passed the owner's message (payment by this evening, callback in 10 minutes) accurately, and made no promises of its own."
+}

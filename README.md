@@ -1,94 +1,88 @@
-# AI Voice Call Agent
+# AI Voice Agent Website
 
-A Hindi/English AI agent that answers your phone calls when you're busy. It
-screens the caller, sends what they say to your WhatsApp (or Telegram/SMS) as
-text, and speaks your typed replies back to them. It can also check your
-Google Calendar and Gmail. Built personal-first, as a platform from day one.
+Bright 3D animated website for the AI Voice Agent service. Built with Vanilla JS, Three.js, Vite and Express.
 
-- Full spec (SRS): https://claude.ai/code/artifact/034341af-95cb-45aa-95a5-b1ca157ea2d3
-- Cost target: under Rs 1 per call minute
+## Design Rules
+- No gradients, no purple, no pill-shaped buttons
+- No emoji icons, no m-dashes, no fake reviews or metrics
+- No AI-stock photos or AI-stock copy
+- No cursor animation, no fake customer count
+- Bright cyan/blue/green theme on white surface
 
-## Status
-
-| Phase | What | Status |
-| --- | --- | --- |
-| 0 | Browser prototype: mic -> STT -> LLM -> TTS, latency per stage | Done |
-| 0 | Week 0 setup: config, structure, call-agent prompt, Hindi voices | Done |
-| 1 | Streaming + barge-in, phone number, live relay, calendar + email | Next |
-| 2 | Accounts, dashboard, evaluation harness, pilots | Planned |
-| 3 | Business mode (FAQ RAG, bookings) | Planned |
-
-## Project structure
-
+## File Structure
 ```
-backend/
-  main.py            FastAPI app
-  config.py          all settings, read from .env
-  pipeline/          prompts.py (call agent), relay.py, bot.py (streaming, Week 1)
-  services/          stt.py llm.py tts.py  (+ telephony, whatsapp, telegram, sms)
-  tools/             calendar, gmail, contacts, transfer (LLM tools)
-  routes/            health, voice (+ telephony, webhooks, oauth)
-  db/                SQLAlchemy models (Postgres)
-  metrics/           latency (p50/p95) and per-call cost
-  rag/               PDF knowledge base (Phase 3, optional)
-frontend/            React + Vite test client (later the dashboard)
-eval/                simulated callers, test audio, reports
-tests/               pytest
+ai-voice-agent-website/
+├── package.json
+├── vite.config.js
+├── server.js
+├── index.html
+├── data/
+│   └── menu.json
+├── public/
+│   └── favicon.svg
+├── src/
+│   ├── main.js
+│   ├── scene.js
+│   ├── style.css
+│   ├── recommend.js
+│   ├── reviews.js
+│   └── chat.js
+├── dist/
+└── README.md
 ```
 
-## Setup (Windows, PowerShell)
+## Setup
 
-```powershell
-# 1. Python environment (Python 3.10+)
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements-dev.txt
-# optional, only for the RAG knowledge base (large download):
-# pip install -r requirements-rag.txt
+### Prerequisites
+- Node.js 18+
 
-# 2. Settings
-copy .env.example .env      # skip if you already have .env
-# then fill in: GROQ_API_KEY, SECRET_KEY, OWNER_NAME, OWNER_PHONE, OWNER_WHATSAPP, AGENT_NAME
-python -c "import secrets; print(secrets.token_urlsafe(32))"   # -> SECRET_KEY
-
-# 3. Frontend
-cd frontend
-copy .env.example .env
+### Install dependencies
+```bash
 npm install
-cd ..
 ```
 
-## Run
-
-```powershell
-# Backend (http://localhost:8000, API docs at /docs)
-python -m uvicorn backend.main:app --reload --port 8000
-
-# Frontend test client (http://localhost:5173), in a second terminal
-cd frontend; npm run dev
-
-# Database (needed from Week 3), requires Docker Desktop
-docker compose up -d db
+### Development
+Run Vite dev server and Express backend together:
+```bash
+npm run dev
 ```
 
-## Test
+Vite: http://localhost:5173
+Express API: http://localhost:3000
 
-```powershell
-python -m pytest            # all tests
-ruff check backend tests    # lint
+### Build for production
+```bash
+npm run build
 ```
 
-## Settings
-
-All settings live in `.env` (never committed). `.env.example` lists every one,
-marked with the week it is first needed. Only these are needed to start:
-`GROQ_API_KEY`, `SECRET_KEY`, `OWNER_NAME`, `OWNER_PHONE`, `OWNER_WHATSAPP`, `AGENT_NAME`.
-
-## RAG knowledge base (optional, Phase 3)
-
-```powershell
-pip install -r requirements-rag.txt
-# put PDFs in data/  (git-ignored)
-python -m backend.rag.ingest
-set RAG_ENABLED=true in .env
+### Start production server
+```bash
+npm start
 ```
+
+## API Routes
+- `GET /api/menu` — Returns service plan data
+- `POST /api/orders` — Accepts order object `{ plan, name, email, phone, message }`
+- `GET /api/orders` — Lists all orders
+
+## Features
+- Three.js 3D floating sphere background scene with mouse parallax
+- Bright 3D animated cards with hover lift and rotate effects
+- Service plan grid with pricing and features
+- Cart persistence via localStorage
+- Quiz recommender (questions + weighted scoring)
+- Customer reviews section
+- Contact form with order submission to `/api/orders`
+- Chat widget with quick-reply chips
+- Privacy and Terms pages
+- Scroll reveal animations
+- Smooth anchor scrolling
+- Mobile-first responsive breakpoints (480, 768, 1024, 1440)
+
+## Pre-Launch Checklist
+- [ ] Connect custom domain and update Caddy/proxy config
+- [ ] Replace favicon.svg with final brand icon
+- [ ] Review Privacy Policy and Terms content
+- [ ] Replace example review content with real testimonials
+- [ ] Configure DNS A record for domain
+- [ ] Set up SSL/HTTPS

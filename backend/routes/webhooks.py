@@ -1,5 +1,5 @@
 """
-Relay webhooks: the owner's replies come in here (SRS RELAY-4, RELAY-5, SEC-2, SEC-6).
+Relay webhooks: the owner's replies come in here.
 
 POST /webhooks/twilio-whatsapp
     Set as "When a message comes in" in Twilio -> Messaging -> Try it out ->
@@ -15,6 +15,7 @@ import logging
 
 from fastapi import APIRouter, Request, Response
 
+from backend.accounts.resolve import profile_for_whatsapp
 from backend.config import settings
 from backend.pipeline.relay import relay_hub
 
@@ -49,10 +50,11 @@ async def twilio_whatsapp(request: Request):
         logger.warning("Rejected Twilio webhook: bad signature (check PUBLIC_BASE_URL matches the URL set in Twilio)")
         return Response(status_code=403)
 
-    sender = params.get("From", "")
-    if sender != f"whatsapp:{settings.OWNER_WHATSAPP}":
-        logger.warning("Ignored WhatsApp message from a number that is not OWNER_WHATSAPP")
+    # only registered owners can talk to callers: the .env owner or an account's WhatsApp number
+    profile = await profile_for_whatsapp(params.get("From", ""))
+    if profile is None:
+        logger.warning("Ignored WhatsApp message from a number that belongs to no account")
         return Response(EMPTY_TWIML, media_type="text/xml")
 
-    await relay_hub.handle_owner_message(params.get("Body", ""))
+    await relay_hub.handle_owner_message(params.get("Body", ""), None if profile.is_default else profile)
     return Response(EMPTY_TWIML, media_type="text/xml")

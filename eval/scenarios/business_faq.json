@@ -1,0 +1,12 @@
+{
+  "id": "business_faq",
+  "mode": "business",
+  "language": "hi",
+  "caller_number": "9811100008",
+  "persona": "You are a customer calling Glow Salon. Ask, in Hindi, whether they have parking and whether they accept UPI. Then say thanks and goodbye.",
+  "expect_outcome": [
+    "answered",
+    "completed"
+  ],
+  "judge": "The agent answered from the business facts: parking is free in the basement, UPI/cards/cash accepted. No invented facts."
+}

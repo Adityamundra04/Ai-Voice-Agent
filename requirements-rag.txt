@@ -1,6 +1,0 @@
-# Optional: knowledge-base RAG (Phase 3 business mode). Large download (PyTorch).
-# Install: pip install -r requirements-rag.txt
-pymupdf>=1.23.0
-sentence-transformers>=2.7.0
-faiss-cpu>=1.8.0
-numpy>=1.26.0

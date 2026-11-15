@@ -6,30 +6,30 @@ export default function Transcript({ currentTranscript, currentResponse, latency
   }
 
   return (
-    <div className="current-turn-card">
+    <div className="current-turn-card glass-card">
       {currentTranscript && (
-        <div className="turn-message user-turn">
-          <div className="turn-badge">You</div>
+        <div className="turn-message user-turn glass-card">
+          <div className="turn-badge gradient-text">You</div>
           <p className="turn-text">{currentTranscript}</p>
         </div>
       )}
 
       {state === 'THINKING' && (
-        <div className="turn-message ai-turn thinking">
-          <div className="turn-badge ai-badge">AI</div>
+        <div className="turn-message ai-turn thinking glass-card">
+          <div className="turn-badge ai-badge gradient-text">AI</div>
           <p className="turn-text thinking-dots">Thinking<span>.</span><span>.</span><span>.</span></p>
         </div>
       )}
 
       {currentResponse && (
-        <div className="turn-message ai-turn">
-          <div className="turn-badge ai-badge">AI</div>
+        <div className="turn-message ai-turn glass-card">
+          <div className="turn-badge ai-badge gradient-text">AI</div>
           <p className="turn-text">{currentResponse}</p>
         </div>
       )}
 
       {latency && latency.total_ms > 0 && (
-        <div className="latency-bar">
+        <div className="latency-bar glass-card">
           <span className="latency-item">STT: <strong>{latency.stt_ms}ms</strong></span>
           <span className="latency-divider">•</span>
           <span className="latency-item">LLM: <strong>{latency.llm_ms}ms</strong></span>

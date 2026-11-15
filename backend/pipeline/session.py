@@ -1,5 +1,5 @@
 """
-One live voice conversation (SRS CONV-1..8, RELAY-1..11, NFR-1..5).
+One live voice conversation.
 
 Audio in (16 kHz PCM16 frames) -> VAD -> on end of turn -> STT (whole utterance), then:
   relay mode (a relay channel is configured):
@@ -24,7 +24,11 @@ from collections.abc import Awaitable, Callable
 
 import numpy as np
 
+from backend.accounts.profile import Profile
 from backend.config import DEVANAGARI_END, DEVANAGARI_START, settings
+from backend.db.recorder import CallRecorder
+from backend.db.recorder import recorder as default_recorder
+from backend.metrics.cost import CallUsage, call_cost_inr
 from backend.metrics.timing import StageTimer
 from backend.pipeline import prompts
 from backend.pipeline.audio import (
@@ -36,10 +40,22 @@ from backend.pipeline.audio import (
 )
 from backend.pipeline.relay import HELP, RelayHub, relay_hub
 from backend.pipeline.text import SentenceSplitter, clean_for_tts, is_probably_noise
+from backend.pipeline.understanding import extract_email, extract_name, normalize_phone
 from backend.pipeline.vad import VADSegmenter
 from backend.services.llm import LLMProvider, get_llm_provider
 from backend.services.stt import STTProvider, get_stt_provider
-from backend.services.tts import TTSProvider, get_tts_provider, synthesize_cached
+from backend.services.tts import (
+    EdgeTTSProvider,
+    TTSProvider,
+    backup_providers,
+    get_tts_provider,
+    mark_failed,
+    synthesize_cached,
+)
+from backend.tools import contacts as contacts_mod
+from backend.tools import scheduling as sch
+from backend.tools.calendar import calendar_for
+from backend.tools.gmail import format_results, gmail_for
 
 logger = logging.getLogger("ai_voice_agent.session")
 
@@ -65,20 +81,52 @@ class VoiceSession:
         phone_sim: bool | None = None,
         relay: bool | None = None,
         hub: RelayHub | None = None,
+        recorder: CallRecorder | None = None,
+        calendar=None,
+        gmail=None,
+        source: str = "browser",
+        caller_number: str | None = None,
+        transfer=None,
+        profile: Profile | None = None,
     ):
         self.send = send
+        self.recorder = recorder or default_recorder
+        # the call's owner: their names, numbers, rules and tools (default: you, from .env)
+        self.profile = profile or Profile.from_settings(self.recorder.user_id)
         self.stt = stt or get_stt_provider()
         self.llm = llm or get_llm_provider()
         self.tts = tts or get_tts_provider()
         self.segmenter = VADSegmenter(vad)
         self.phone_sim = settings.PHONE_SIM if phone_sim is None else phone_sim
         self.hub = hub or relay_hub
-        wants_relay = settings.RELAY_ENABLED if relay is None else relay
-        self.relay = bool(wants_relay and self.hub.available())
+        wants_relay = self.profile.relay_enabled if relay is None else relay
+        has_number = self.profile.is_default or bool(self.profile.owner_whatsapp)
+        self.business = None
+        if self.profile.business_mode and relay is not True:
+            from backend.business.agent import BusinessAgent
 
-        self.call_id = uuid.uuid4().hex[:4]
+            self.business = BusinessAgent(self)  # business mode: the agent answers for the business itself
+            wants_relay = False
+        self.relay = bool(wants_relay and has_number and self.hub.available())
+        self.owner_to = None if self.profile.is_default else self.profile.owner_whatsapp
+
+        self.call_id = uuid.uuid4().hex[:4]  # short code shown to the owner
+        self.db_id = str(uuid.uuid4())  # primary key in the database
+        self.calendar = calendar if calendar is not None else calendar_for(self.profile)
+        self.gmail = gmail if gmail is not None else gmail_for(self.profile)
+        self.caller_number = normalize_phone(caller_number)
+        self.contact: dict | None = None
+        self.caller_name: str | None = None
+        self.transfer_fn = transfer  # async (number) -> bool, provided by phone transports that can transfer
+        self.max_task: asyncio.Task | None = None
+        self.source = source
+        self.started = time.monotonic()
+        self.outcome: str | None = None
+        self.owner_replies = 0
+        self.barge_ins = 0
+        self.usage = CallUsage(telephony=source != "browser")
         self.state = "SCREENING" if self.relay else "ASSISTANT"
-        self.language = settings.DEFAULT_LANGUAGE
+        self.language = self.profile.default_language
         self.history: list[dict[str, str]] = []
         self.caller_lines: list[str] = []
         self.timer = StageTimer()
@@ -95,17 +143,95 @@ class VoiceSession:
                          "relay": self.relay, "call_id": self.call_id})
         if self.relay:
             self.hub.register(self)
-        self._run(self._speak_fixed(prompts.greeting()), "greeting")
+        self._rec("call_started", call_id=self.db_id, code=self.call_id, source=self.source,
+                  caller_number=self.caller_number)
+        self.max_task = asyncio.create_task(self._max_duration())
+        if self.profile.tool("contacts"):
+            self.contact = await contacts_mod.lookup(self.caller_number, user_id=self._uid)
+        if self.contact:
+            self.caller_name = self.contact["name"]
+        if self.contact and self.contact["is_blocked"]:
+            self.outcome = "blocked"
+            if self.relay:
+                self._owner(f"🚫 Blocked number {self.caller_number} called; I ended the call.")
+            self._run(self._finish(prompts.blocked_line(profile=self.profile), "blocked", notify=False), "end")
+            return
+        if self.contact and self.contact["is_vip"]:
+            if self.relay:
+                hint = " Reply /transfer to take it." if self.transfer_fn else ""
+                self._owner(f"⭐ VIP {self.caller_name} ({self.caller_number}) is calling (#{self.call_id}).{hint}")
+            if self.profile.vip_auto_transfer and self.transfer_fn:
+                self._run(self._transfer(), "transfer")
+                return
+            self._run(self._speak_fixed(prompts.vip_greeting(self.caller_name, profile=self.profile)), "greeting")
+            return
+        if self.business is not None:
+            self._run(self._speak_fixed(self.business.greeting()), "greeting")
+            return
+        self._run(self._speak_fixed(prompts.greeting(profile=self.profile)), "greeting")
+
+    @property
+    def _uid(self) -> str | None:
+        """Owner id for per-user lookups (None = the .env owner's default)."""
+        return None if self.profile.is_default else self.profile.user_id
+
+    def _rec(self, kind: str, **data) -> None:
+        self.recorder.record(kind, user_id=self.profile.user_id, **data)
+
+    def _owner(self, text: str) -> None:
+        """Message to this call's owner, fire-and-forget."""
+        self.hub.send_owner_later(text, to=self.owner_to)
+
+    async def _owner_now(self, text: str) -> bool:
+        return await self.hub.send_owner(text, to=self.owner_to)
+
+    @property
+    def caller_label(self) -> str:
+        if self.caller_name and self.caller_number:
+            return f" from {self.caller_name} ({self.caller_number})"
+        if self.caller_name or self.caller_number:
+            return f" from {self.caller_name or self.caller_number}"
+        return ""
+
+    async def _max_duration(self) -> None:
+        await asyncio.sleep(self.profile.max_call_s)
+        if not self.ended:
+            if self.relay:
+                self._owner(self.hub.message_taken_text(self, "time"))
+            await self._finish(prompts.time_up_line(self.language, profile=self.profile), "max_duration", notify=False)
 
     async def close(self) -> None:
         self._cancel_timeout()
+        if self.max_task and not self.max_task.done():
+            self.max_task.cancel()
         await self._cancel_response()
         if self.relay:
             self.hub.unregister(self)
             if not self.ended:
                 self.ended = True
-                self.hub.send_owner_later(f"Call #{self.call_id} ended: the caller hung up ({self.turns} turns).")
+                message = f"Call #{self.call_id} ended: the caller hung up ({self.turns} turns)."
+                self._owner(message)
+                self._record_relay("out", message)
+        self._record_end()
+        if self.business is not None:
+            self.business.after_call()
         logger.info("Session %s closed after %d turns; latency %s", self.call_id, self.turns, self.timer.summary())
+
+    def _record_end(self) -> None:
+        self.usage.call_seconds = time.monotonic() - self.started
+        if self.outcome is None:
+            if not self.relay:
+                self.outcome = "answered"
+            else:
+                self.outcome = "relayed" if self.owner_replies else "hung_up"
+        cost = call_cost_inr(self.usage)
+        purpose = (self.caller_lines[0] if self.caller_lines else next(
+            (m["content"] for m in self.history if m["role"] == "user"), None))
+        self._rec(
+            "call_ended", call_id=self.db_id, outcome=self.outcome, language=self.language,
+            purpose=purpose[:500] if purpose else None, stages=self.timer.summary(),
+            barge_ins=self.barge_ins, usage={**self.usage.__dict__, "browser": self.source == "browser"}, cost=cost,
+        )
 
     # ---------------- input from the caller ----------------
     async def on_audio(self, pcm: bytes) -> None:
@@ -141,6 +267,7 @@ class VoiceSession:
         await self._cancel_response()
         self.agent_speaking = False
         if was_active:
+            self.barge_ins += 1
             await self.send({"type": "interrupt"})
 
     def _run(self, coro, kind: str) -> None:
@@ -174,19 +301,23 @@ class VoiceSession:
         except Exception as exc:
             logger.exception("STT failed")
             await self.send({"type": "error", "message": f"Speech recognition failed: {exc}"})
-            await self._speak_fixed(prompts.repeat_line(self.language), remember=False)
+            await self._speak_fixed(prompts.repeat_line(self.language, profile=self.profile), remember=False)
             return
         if is_probably_noise(text, seconds):
             await self.send({"type": "ignored", "text": text})
             return
 
         self.turns += 1
+        self.usage.stt_seconds += len(audio) / SAMPLE_RATE
+        self._rec("turn", call_id=self.db_id, speaker="caller", text=text)
         self.language = _language_of(text)
         self.history.append({"role": "user", "content": text})
         await self.send({"type": "transcript", "role": "user", "text": text})
 
         if self.relay:
             await self._relay_caller_turn(text, metrics, turn_end)
+        elif self.business is not None:
+            await self.business.handle_turn(text, metrics, turn_end)
         else:
             await self._speak_llm(self._messages(), metrics, turn_end)
 
@@ -194,15 +325,25 @@ class VoiceSession:
     async def _relay_caller_turn(self, text: str, metrics: dict, turn_end: float) -> None:
         first = self.state == "SCREENING"
         self.caller_lines.append(text)
-        self.hub.send_owner_later(self.hub.caller_turn_text(self, text, first))
+        if first and not self.caller_name:
+            self.caller_name = extract_name(text)
+            if self.caller_name:
+                self._rec("caller_name", call_id=self.db_id, name=self.caller_name)
+        message = self.hub.caller_turn_text(self, text, first)
+        self._owner(message)
+        self._record_relay("out", message)
+        if self.calendar is not None and (sch.find_day(text) or sch.find_time(text)):
+            self._background(self._send_free_slots(text))
+        if first:
+            self._background(self._first_turn_checks(text))
         await self.send({"type": "relay_sent", "text": text})
         self.state = "WAITING_OWNER"
         self._restart_timeout()
-        line = prompts.waiting_line(self.language) if first else prompts.ack_line(self.language)
+        line = prompts.waiting_line(self.language, profile=self.profile) if first else prompts.ack_line(self.language, profile=self.profile)
         metrics["first_audio_ms"] = _ms(turn_end)
         await self.send({"type": "metrics", **metrics})
         await self._speak_fixed(line)
-        await self.send({"type": "waiting_owner", "timeout_s": settings.RELAY_TIMEOUT_SECS})
+        await self.send({"type": "waiting_owner", "timeout_s": self.profile.relay_timeout_s})
 
     def on_owner_message(self, text: str) -> None:
         """Called by the relay hub (from the webhook); never blocks."""
@@ -214,20 +355,28 @@ class VoiceSession:
 
     async def _deliver_owner_message(self, text: str) -> None:
         command = text.strip().lower()
+        if command.startswith("/"):
+            self._record_relay("in", text)
         if command == "/end":
-            await self._finish(prompts.goodbye_line(self.language), "owner_end")
+            await self._finish(prompts.goodbye_line(self.language, profile=self.profile), "owner_end")
             return
         if command == "/msg":
             await self._take_message("owner")
             return
+        if command.startswith("/book"):
+            await self._book(text.strip()[5:])
+            return
         if command == "/transfer":
-            self.hub.send_owner_later("Transfer needs a real phone number; it will work once the phone line is connected.")
+            await self._transfer()
             return
         if command in ("/help", "/?"):
-            self.hub.send_owner_later(HELP)
+            self._owner(HELP)
             return
 
         self._cancel_timeout()
+        self.owner_replies += 1
+        self._record_relay("in", text)
+        self._rec("turn", call_id=self.db_id, speaker="owner", text=text)
         await self.send({"type": "owner_message", "text": text})
         if self._busy():  # let the current line (e.g. transcribing a new turn) finish first
             with contextlib.suppress(Exception):
@@ -236,18 +385,149 @@ class VoiceSession:
         self._run(self._speak_owner_reply(text), "owner_reply")
 
     async def _speak_owner_reply(self, text: str) -> None:
-        spoken: list[str] = []
-        if settings.RELAY_REPHRASE:
-            messages = [{"role": "system", "content": prompts.owner_reply_prompt(self.language)},
-                        {"role": "user", "content": text}]
-            spoken = await self._speak_llm(messages, {}, time.perf_counter(), quiet=True)
-        if not spoken:  # rephrasing off or failed: say the owner's words as they are
-            await self._speak_tts(text, remember=True)
+        """Pass the owner's typed message to the caller: rephrased naturally, or word for word as a fallback."""
+        line = None
+        if self.profile.rephrase:
+            messages = [{"role": "system", "content": prompts.owner_reply_prompt(self.language, profile=self.profile)},
+                        {"role": "user", "content": prompts.owner_reply_user_message(text, profile=self.profile)}]
+            try:
+                self.usage.llm_input_tokens += sum(len(m["content"]) for m in messages) // 4
+                out = await asyncio.wait_for(self.llm.generate(messages), timeout=min(settings.LLM_TIMEOUT_SECS, 8))
+                self.usage.llm_output_tokens += len(out) // 4
+                out = clean_for_tts(out.strip().strip('"').removeprefix("Say:").strip())
+                if prompts.looks_like_relay(text, out):
+                    line = out
+                else:
+                    logger.warning("Rephrased owner reply rejected (model answered instead of relaying): %r", out[:120])
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning("Rephrasing the owner's reply failed (%s); saying it word for word", exc)
+        await self._speak_tts(line or prompts.relay_verbatim(text, self.language, profile=self.profile), remember=True)
+        await self.send({"type": "agent_done"})
         self.state = "WAITING_CALLER"
+
+    # ---------------- calendar ----------------
+    def _background(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self.hub._tasks.add(task)
+        task.add_done_callback(self.hub._tasks.discard)
+
+    async def _first_turn_checks(self, text: str) -> None:
+        """Context for the owner only: recent emails about the caller, and a spam warning. Never spoken."""
+        if self.gmail is not None:
+            terms = [t for t in [self.caller_name, (self.caller_number or "")[-10:]] if t]
+            if terms:
+                try:
+                    found = await self.gmail.search(terms, days=settings.EMAIL_CONTEXT_DAYS)
+                    if found:
+                        message = f"📧 #{self.call_id} recent emails about {' / '.join(terms)}:\n{format_results(found)}"
+                        await self._owner_now(message)
+                        self._record_relay("out", message)
+                except Exception as exc:
+                    logger.warning("Gmail search failed: %s", exc)
+        if self.profile.spam_check and self.profile.tool("spam_check") and not (self.contact and self.contact["is_vip"]):
+            try:
+                verdict = await self.llm.generate([{"role": "system", "content": prompts.SPAM_CHECK_PROMPT},
+                                                   {"role": "user", "content": text}])
+            except Exception:
+                return
+            if verdict.strip().upper().startswith("SPAM"):
+                number = f" /block {self.caller_number}" if self.caller_number else ""
+                message = f"⚠️ #{self.call_id} looks like a sales/spam call. Reply /end to end it.{(' Or' + number) if number else ''}"
+                await self._owner_now(message)
+                self._record_relay("out", message)
+
+    async def _transfer(self) -> None:
+        target = self.profile.owner_phone
+        if self.transfer_fn is None or not target or not self.profile.tool("transfer"):
+            self._owner("Transfer works on real phone calls once a phone number is connected (and your phone number is set).")
+            return
+        self._cancel_timeout()
+        await self._speak_fixed(prompts.transfer_line(self.language, profile=self.profile))
+        try:
+            ok = await self.transfer_fn(target)
+        except Exception as exc:
+            logger.exception("Transfer failed")
+            ok = False
+            self._owner(f"Transfer failed: {exc}")
+        if ok:
+            self.outcome = "transferred"
+            self.ended = True
+            self.state = "ENDED"
+            self._owner(f"📲 #{self.call_id} transferred to your phone.")
+        else:
+            self._owner("Transfer is not supported on this phone line; carry on by WhatsApp.")
+
+    async def _send_free_slots(self, caller_text: str) -> None:
+        from backend.pipeline.relay import free_text
+
+        day = sch.find_day(caller_text) or sch.now().date()
+        reply = await free_text(day.isoformat(), self.calendar, profile=self.profile)
+        message = f"#{self.call_id} {reply}\nTo book: /book {day.strftime('%d/%m')} 4pm"
+        await self._owner_now(message)
+        self._record_relay("out", message)
+
+    async def _book(self, arg: str) -> None:
+        """Owner command /book <day> <time> [minutes]: check rules + calendar, create the event, tell the caller."""
+        owner = self._owner
+        if self.calendar is None:
+            owner("Calendar not connected: connect Google Calendar in the dashboard (or set GOOGLE_CALENDAR_ID in .env).")
+            return
+        attendee_email = extract_email(arg)
+        if attendee_email:
+            arg = arg.replace(attendee_email, " ")
+        try:
+            start, minutes = sch.parse_booking(arg, default_minutes=self.profile.meeting_minutes)
+        except ValueError as exc:
+            owner(f"❌ {exc}. Example: /book kal 4pm  or  /book 12/10 16:30 45")
+            return
+        end = start + sch.timedelta(minutes=minutes)
+        problem = sch.booking_problem(start, end, profile=self.profile)
+        if problem:
+            owner(f"❌ {problem}. Nothing booked.")
+            return
+        try:
+            if await self.calendar.busy(start, end):  # re-check right before booking
+                day_start, day_end = (sch.datetime.combine(start.date(), t, sch.tz()) for t in sch.working_hours(self.profile))
+                slots = sch.free_slots(start.date(), await self.calendar.busy(day_start, day_end), minutes, profile=self.profile)
+                owner(f"❌ You're busy at {sch.fmt_time(start)}. Free {sch.fmt_day(start.date())}: {sch.fmt_slots(slots)}")
+                return
+            purpose = self.caller_lines[0] if self.caller_lines else ""
+            who = self.caller_name or f"caller #{self.call_id}"
+            event = await self.calendar.create_event(
+                start, end, summary=f"Call with {who}",
+                description=f"Booked by your voice agent during call #{self.call_id}.\nCaller said: {purpose}")
+        except Exception as exc:
+            logger.exception("Booking failed")
+            owner(f"❌ Calendar error, nothing booked: {exc}")
+            return
+        self._rec("booking", call_id=self.db_id, start=start, end=end,
+                             event_id=event.get("id"), attendee=who)
+        if attendee_email and self.gmail is not None:
+            self._background(self._send_confirmation(attendee_email, start, end))
+        owner(f"✅ Booked {sch.fmt_day(start.date())}, {sch.fmt_time(start)}-{sch.fmt_time(end)}. Telling the caller now.")
+        self._cancel_timeout()
+        self.owner_replies += 1
+        self.outcome = "booked"
+        self.state = "SPEAKING_REPLY"
+        owner_name = self.profile.owner_name
+        self._run(self._speak_owner_reply(
+            f"Your meeting with {owner_name} is booked for {sch.spoken_when(start)}."), "owner_reply")
+
+    async def _send_confirmation(self, to: str, start, end) -> None:
+        owner = self.profile.owner_name
+        body = (f"Hello,\n\nYour meeting with {owner} is confirmed for {sch.spoken_when(start)} "
+                f"(until {sch.fmt_time(end)}, India time).\n\nThis email was sent by {owner}'s assistant.")
+        try:
+            await self.gmail.send(to, f"Meeting with {owner}: {sch.fmt_day(start.date())}, {sch.fmt_time(start)}", body)
+            self._owner(f"✉️ Confirmation emailed to {to}.")
+        except Exception as exc:
+            self._owner(f"Could not email {to}: {exc}")
 
     def _restart_timeout(self) -> None:
         self._cancel_timeout()
-        self.timeout_task = asyncio.create_task(self._timeout_after(settings.RELAY_TIMEOUT_SECS))
+        self.timeout_task = asyncio.create_task(self._timeout_after(self.profile.relay_timeout_s))
 
     def _cancel_timeout(self) -> None:
         if self.timeout_task and not self.timeout_task.done():
@@ -262,8 +542,11 @@ class VoiceSession:
 
     async def _take_message(self, reason: str) -> None:
         self.state = "TAKING_MESSAGE"
-        self.hub.send_owner_later(self.hub.message_taken_text(self, reason))
-        await self._finish(prompts.take_message_line(self.language), reason, notify=False)
+        message = self.hub.message_taken_text(self, reason)
+        self._owner(message)
+        self._record_relay("out", message)
+        self._rec("message_taken", call_id=self.db_id, message=" / ".join(self.caller_lines) or "(nothing)")
+        await self._finish(prompts.take_message_line(self.language, profile=self.profile), reason, notify=False)
 
     async def _finish(self, line: str, reason: str, notify: bool = True) -> None:
         self._cancel_timeout()
@@ -272,9 +555,13 @@ class VoiceSession:
         await self._speak_fixed(line)
         self.ended = True
         self.state = "ENDED"
+        if self.outcome != "booked":
+            self.outcome = {"timeout": "message", "owner": "message", "owner_end": "relayed"}.get(reason, reason)
         await self.send({"type": "call_ended", "reason": reason})
         if notify and self.relay:
-            self.hub.send_owner_later(f"Call #{self.call_id} ended ({self.turns} turns).")
+            message = f"Call #{self.call_id} ended ({self.turns} turns)."
+            self._owner(message)
+            self._record_relay("out", message)
 
     # ---------------- speaking ----------------
     async def _speak_llm(self, messages, metrics: dict, turn_end: float, quiet: bool = False) -> list[str]:
@@ -283,7 +570,9 @@ class VoiceSession:
         try:
             splitter = SentenceSplitter()
             t_llm = time.perf_counter()
+            self.usage.llm_input_tokens += sum(len(m["content"]) for m in messages) // 4  # rough estimate
             async for delta in self.llm.stream(messages):
+                self.usage.llm_output_tokens += max(1, len(delta) // 4)
                 if "llm_ttft_ms" not in metrics:
                     metrics["llm_ttft_ms"] = _ms(t_llm)
                     self.timer.record("llm_ttft", metrics["llm_ttft_ms"])
@@ -298,7 +587,7 @@ class VoiceSession:
             logger.exception("LLM/TTS failed")
             await self.send({"type": "error", "message": f"{type(exc).__name__}: {exc}"})
             if not spoken and not quiet:
-                await self._speak_fixed(prompts.repeat_line(self.language), remember=False)
+                await self._speak_fixed(prompts.repeat_line(self.language, profile=self.profile), remember=False)
         finally:
             if spoken:  # only what was actually sent to the caller stays in history
                 self.history.append({"role": "assistant", "content": " ".join(spoken)})
@@ -309,7 +598,8 @@ class VoiceSession:
         if not sentence:
             return
         t = time.perf_counter()
-        audio = await self.tts.synthesize(sentence)
+        audio = await self._synth(sentence)
+        self.usage.tts_chars += len(sentence)
         self.timer.record("tts", _ms(t))
         if not spoken and not quiet:
             metrics["tts_first_ms"] = _ms(t)
@@ -323,22 +613,69 @@ class VoiceSession:
         text = clean_for_tts(text)
         if not text:
             return
-        await self._send_audio(text, await self.tts.synthesize(text))
+        self.usage.tts_chars += len(text)
+        await self._send_audio(text, await self._synth(text))
         if remember:
             self.history.append({"role": "assistant", "content": text})
 
+    def _backup_voices(self) -> list[TTSProvider]:
+        if isinstance(self.tts, EdgeTTSProvider):
+            return backup_providers(self.tts)
+        return [EdgeTTSProvider()]
+
+    async def _voice(self, make) -> bytes:
+        """Run make(provider) with the main voice, then the backups (never dead air).
+        A backup that works is kept for the rest of the call."""
+        try:
+            return await make(self.tts)
+        except Exception as exc:
+            last = exc
+        for backup in self._backup_voices():
+            try:
+                audio = await make(backup)
+            except Exception as exc:
+                last = exc
+                continue
+            logger.warning("Voice %s failed (%s); using %s for this call", type(self.tts).__name__,
+                           str(last).splitlines()[0][:120], type(backup).__name__)
+            mark_failed(self.tts)
+            self.tts = backup
+            return audio
+        mark_failed(self.tts)
+        raise last
+
+    async def _synth(self, text: str) -> bytes:
+        return await self._voice(lambda tts: tts.synthesize(text))
+
     async def _speak_fixed(self, text: str, remember: bool = True) -> None:
-        audio = await synthesize_cached(self.tts, text)
+        try:
+            audio = await self._voice(lambda tts: synthesize_cached(tts, text))
+        except Exception as exc:
+            # no voice works at all: show the text and say why, instead of hanging
+            logger.error("No voice available: %s", str(exc).splitlines()[0][:200])
+            await self.send({"type": "agent_text", "text": text})
+            await self.send({"type": "error", "message": "Voice unavailable (Edge was rejected and no backup voice "
+                             "is set up). Enable Google Text-to-Speech or try again later."})
+            if remember:
+                self.history.append({"role": "assistant", "content": text})
+            return
         await self._send_audio(text, audio)
         if remember:
             self.history.append({"role": "assistant", "content": text})
 
+    def _record_relay(self, direction: str, body: str) -> None:
+        if direction == "out":
+            self.usage.messages += 1
+        channel = ",".join(c.name for c in self.hub.channels) or "none"
+        self._rec("relay", call_id=self.db_id, direction=direction, channel=channel, body=body)
+
     async def _send_audio(self, text: str, audio: bytes) -> None:
+        self._rec("turn", call_id=self.db_id, speaker="agent", text=text)
         self.agent_speaking = True
         await self.send({"type": "agent_text", "text": text})
         await self.send({"type": "audio", "format": "mp3", "data": base64.b64encode(audio).decode()})
 
     def _messages(self) -> list[dict[str, str]]:
         recent = self.history[-settings.MAX_HISTORY_TURNS * 2 :]
-        return [{"role": "system", "content": prompts.get_system_prompt()}] + recent
+        return [{"role": "system", "content": prompts.get_system_prompt(self.profile)}] + recent
 

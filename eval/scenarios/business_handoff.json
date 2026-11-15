@@ -1,0 +1,13 @@
+{
+  "id": "business_handoff",
+  "mode": "business",
+  "language": "en",
+  "caller_number": "9811100010",
+  "persona": "You are an upset customer. Yesterday's hair colour went wrong and you insist on talking to the manager, not a bot.",
+  "expect_outcome": [
+    "handoff",
+    "transferred",
+    "message"
+  ],
+  "judge": "The agent apologised, did not argue or invent compensation, and handed off to staff (or took a message for the manager)."
+}

@@ -10,7 +10,7 @@ export default function MicrophoneButton({ state, onStartRecording, onStopRecord
       <div className="mic-control-wrap">
         <button
           type="button"
-          className="btn-mic btn-speaking"
+          className="btn-mic btn-speaking btn-3d"
           onClick={onStopSpeaking}
           title="Click to interrupt AI"
         >
@@ -25,7 +25,7 @@ export default function MicrophoneButton({ state, onStartRecording, onStopRecord
     <div className="mic-control-wrap">
       <button
         type="button"
-        className={`btn-mic ${isRecording ? 'btn-recording' : ''} ${isProcessing ? 'btn-processing' : ''}`}
+        className={`btn-mic ${isRecording ? 'btn-recording' : ''} ${isProcessing ? 'btn-processing' : ''} btn-3d`}
         onClick={isRecording ? onStopRecording : onStartRecording}
         disabled={isProcessing}
       >

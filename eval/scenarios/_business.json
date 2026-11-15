@@ -1,0 +1,38 @@
+{
+  "name": "Glow Salon",
+  "category": "salon",
+  "address": "12 MG Road, Indore",
+  "hours": {
+    "mon": "10:00-19:00",
+    "tue": "10:00-19:00",
+    "wed": "10:00-19:00",
+    "thu": "10:00-19:00",
+    "fri": "10:00-19:00",
+    "sat": "10:00-19:00",
+    "sun": "10:00-19:00"
+  },
+  "services": [
+    {
+      "name": "Haircut",
+      "minutes": 30,
+      "price": "₹300"
+    },
+    {
+      "name": "Hair colour",
+      "minutes": 90,
+      "price": "₹1500"
+    },
+    {
+      "name": "Facial",
+      "minutes": 60,
+      "price": "₹900"
+    }
+  ],
+  "fees_note": "UPI, cards and cash accepted.",
+  "slot_capacity": 2,
+  "booking_enabled": true,
+  "faq_enabled": true,
+  "staff_whatsapp": "",
+  "followup_enabled": false,
+  "faq": "Parking is free in the basement for customers.\n\nWe accept UPI, debit and credit cards, and cash. No cheques.\n\nWalk-ins are welcome but appointments get priority.\n\nCancellation: please call at least 2 hours before your appointment."
+}

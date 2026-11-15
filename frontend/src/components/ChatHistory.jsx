@@ -6,10 +6,10 @@ export default function ChatHistory({ history, onClear }) {
   }
 
   return (
-    <div className="history-card">
+    <div className="history-card glass-card">
       <div className="history-header">
-        <h3 className="history-title">Conversation History</h3>
-        <button type="button" className="btn-clear" onClick={onClear}>
+        <h3 className="history-title gradient-text">Conversation History</h3>
+        <button type="button" className="btn-clear btn-3d" onClick={onClear}>
           Clear History
         </button>
       </div>
@@ -18,9 +18,9 @@ export default function ChatHistory({ history, onClear }) {
         {history.map((msg, idx) => (
           <div
             key={idx}
-            className={`history-item ${msg.role === 'user' ? 'history-user' : 'history-assistant'}`}
+            className={`history-item ${msg.role === 'user' ? 'history-user' : 'history-assistant'} glass-card`}
           >
-            <div className="history-role-tag">
+            <div className="history-role-tag gradient-text">
               {msg.role === 'user' ? 'You' : 'AI'}
             </div>
             <p className="history-content">{msg.content}</p>

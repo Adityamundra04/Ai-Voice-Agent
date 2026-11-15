@@ -1,4 +1,6 @@
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:8000';
+// Empty string = same origin (Vite dev proxy handles it in dev).
+// Set VITE_BACKEND_URL to point at an absolute backend in production.
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || '';
 
 export async function checkBackendHealth() {
   try {
