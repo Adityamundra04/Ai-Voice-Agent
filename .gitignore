@@ -83,3 +83,14 @@ desktop.ini
 *.bak
 *~
 .ipynb_checkpoints/
+storage/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+dist/
+*.log
