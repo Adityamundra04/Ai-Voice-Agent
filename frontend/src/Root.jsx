@@ -4,25 +4,30 @@ import App from './App';
 import LiveCall from './components/LiveCall';
 import StartPage from './components/StartPage';
 import ProjectInquiry from './components/ProjectInquiry';
+import KnowledgeBase from './components/KnowledgeBase';
+import { AuthProvider } from './context/AuthContext';
 
 function Root() {
   return (
     <BrowserRouter>
       <div className="app-root">
-        <Routes>
-          {/* Landing page - shows StartPage with preloader */}
-          <Route path="/" element={<StartPage />} />
+        <AuthProvider>
+          <Routes>
+            {/* Landing page - shows StartPage with preloader */}
+            <Route path="/" element={<StartPage />} />
 
-          {/* Project Inquiry Page */}
-          <Route path="/start-project" element={<ProjectInquiry />} />
+            {/* Project Inquiry Page */}
+            <Route path="/start-project" element={<ProjectInquiry />} />
 
-          {/* Voice agent dashboards */}
-          <Route path="/app/live" element={<AppShell mode="live" />} />
-          <Route path="/app/ptt" element={<AppShell mode="ptt" />} />
+            {/* Voice agent dashboards */}
+            <Route path="/app/live" element={<AppShell mode="live" />} />
+            <Route path="/app/ptt" element={<AppShell mode="ptt" />} />
+            <Route path="/app/kb" element={<KnowledgeBase />} />
 
-          {/* Fallback - redirect to home */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            {/* Fallback - redirect to home */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </AuthProvider>
       </div>
     </BrowserRouter>
   );

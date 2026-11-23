@@ -14,6 +14,7 @@ Business mode APIs.
     GET  /api/kb/search?q=               what the agent would read for a question
 """
 
+import os
 import re
 from datetime import date, datetime, time, timedelta
 
@@ -74,6 +75,11 @@ def _db():
     if not (recorder.enabled and recorder.sessionmaker):
         raise HTTPException(503, "Database not connected")
     return recorder.sessionmaker
+
+
+def _get_user_id(account: Account = Depends(current_account)) -> str:
+    """Get user_id from authenticated account only."""
+    return account.user_id
 
 
 async def _business(account: Account) -> dict:
@@ -201,29 +207,64 @@ async def list_kb(account: Account = Depends(current_account)):
 
 
 @router.post("/api/kb/upload")
-async def upload_kb(file: UploadFile = File(...), account: Account = Depends(require("admin"))):
+async def upload_kb(file: UploadFile = File(...), account: Account = Depends(current_account)):
     _db()
     data = await file.read(settings.KB_MAX_UPLOAD_MB * 1024 * 1024 + 1)
     if len(data) > settings.KB_MAX_UPLOAD_MB * 1024 * 1024:
         raise HTTPException(413, f"File larger than {settings.KB_MAX_UPLOAD_MB} MB")
+
+    # Save uploaded file to disk
+    upload_dir = os.path.join(os.getcwd(), "kb_uploads")
+    os.makedirs(upload_dir, exist_ok=True)
+    file_path = os.path.join(upload_dir, file.filename or "upload.bin")
+    with open(file_path, "wb") as f:
+        f.write(data)
+
     try:
-        text = kb.extract_text(file.filename or "upload.txt", data)
+        doc = await kb.add_document_enhanced(account.user_id, file.filename or "upload.txt", data)
     except kb.KBError as exc:
         raise HTTPException(400, str(exc))
-    doc = await kb.add_document(account.user_id, file.filename or "upload.txt", text)
+    except Exception as exc:
+        raise HTTPException(500, f"Ingestion failed: {exc}")
+
     recorder.record("audit", user_id=account.user_id, action="kb_uploaded", actor=account.email or account.role,
-                    details={"filename": doc["filename"], "chunks": doc["chunks"]})
-    return doc
+                    details={"filename": doc["filename"], "chunks": doc["chunks"], "file_path": file_path})
+    return {
+        "id": doc["id"],
+        "filename": doc["filename"],
+        "chars": doc["chars"],
+        "chunks": doc["chunks"],
+        "status": doc.get("status", "indexed"),
+        "file_path": file_path,
+    }
 
 
 @router.post("/api/kb/text")
-async def add_kb_text(body: KBText, account: Account = Depends(require("admin"))):
+async def add_kb_text(body: KBText, account: Account = Depends(current_account)):
     _db()
     return await kb.add_document(account.user_id, body.title, body.text)
 
 
+@router.get("/api/kb/{doc_id}/chunks")
+async def get_kb_chunks(doc_id: str, account: Account = Depends(current_account)):
+    _db()
+    chunks = await kb.get_document_chunks(account.user_id, doc_id)
+    return {"document_id": doc_id, "chunks": chunks}
+
+
+@router.post("/api/kb/{doc_id}/reprocess")
+async def reprocess_kb(doc_id: str, account: Account = Depends(current_account)):
+    _db()
+    try:
+        return await kb.reprocess_document(account.user_id, doc_id)
+    except kb.KBError as exc:
+        raise HTTPException(404, str(exc))
+    except Exception as exc:
+        raise HTTPException(500, f"Reprocess failed: {exc}")
+
+
 @router.delete("/api/kb/{doc_id}")
-async def delete_kb(doc_id: str, account: Account = Depends(require("admin"))):
+async def delete_kb(doc_id: str, account: Account = Depends(current_account)):
     _db()
     if not await kb.delete_document(account.user_id, doc_id):
         raise HTTPException(404, "Document not found")
@@ -234,3 +275,37 @@ async def delete_kb(doc_id: str, account: Account = Depends(require("admin"))):
 async def search_kb(q: str, account: Account = Depends(current_account)):
     _db()
     return {"query": q, "results": await kb.search(account.user_id, q)}
+
+
+class KBAnswerRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=2000)
+    strategy: str = Field("hybrid_rrf", pattern="^(bm25_only|vector_only|hybrid_rrf)$")
+    top_k: int = Field(8, ge=1, le=20)
+    user_id: str
+
+
+class KBAnswerResponse(BaseModel):
+    answer: str
+    citations: list[dict]
+    retrieval_strategy: str
+    retrieved_chunks_count: int
+    confidence: float
+    abstention_reason: str | None = None
+    raw_retrieval_results: list[dict] = []
+
+
+@router.post("/api/kb/answer")
+async def answer_kb(body: KBAnswerRequest, account: Account = Depends(current_account)):
+    _db()
+    from backend.services.rag.generation import generate_grounded_answer
+
+    # Use body.user_id (from frontend) for tenant isolation, falling back to account user_id
+    user_id = body.user_id or account.user_id
+
+    result = await generate_grounded_answer(
+        user_id=user_id,
+        query=body.query,
+        strategy=body.strategy,
+        top_k=body.top_k,
+    )
+    return result

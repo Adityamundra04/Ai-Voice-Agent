@@ -319,7 +319,31 @@ class VoiceSession:
         elif self.business is not None:
             await self.business.handle_turn(text, metrics, turn_end)
         else:
-            await self._speak_llm(self._messages(), metrics, turn_end)
+            rag_context = ""
+            try:
+                from backend.business import kb
+                results = await kb.hybrid_search(user_id=self._uid, query=text, k=4)
+                if not results and self._uid != "demo-user":
+                    results = await kb.hybrid_search(user_id="demo-user", query=text, k=4)
+                
+                relevant = [r for r in results if r.get("score", 0) > 0.005]
+                if relevant:
+                    chunks_text = "\n".join([f"- ({r.get('document_filename', 'doc')}): {r.get('text', '')}" for r in relevant[:3]])
+                    rag_context = f"\n\nContext from Knowledge Base documents:\n{chunks_text}\nUse this verified information to answer the user accurately and concisely."
+                    await self.send({
+                        "type": "rag_status",
+                        "used": True,
+                        "count": len(relevant),
+                        "document": relevant[0].get("document_filename"),
+                        "strategy": "hybrid_rrf",
+                    })
+                else:
+                    await self.send({"type": "rag_status", "used": False, "count": 0})
+            except Exception as e:
+                logger.warning("RAG retrieval failed in session: %s", e)
+                await self.send({"type": "rag_status", "used": False, "count": 0})
+
+            await self._speak_llm(self._messages(extra_system=rag_context), metrics, turn_end)
 
     # ---------------- relay mode ----------------
     async def _relay_caller_turn(self, text: str, metrics: dict, turn_end: float) -> None:
@@ -675,7 +699,10 @@ class VoiceSession:
         await self.send({"type": "agent_text", "text": text})
         await self.send({"type": "audio", "format": "mp3", "data": base64.b64encode(audio).decode()})
 
-    def _messages(self) -> list[dict[str, str]]:
+    def _messages(self, extra_system: str = "") -> list[dict[str, str]]:
         recent = self.history[-settings.MAX_HISTORY_TURNS * 2 :]
-        return [{"role": "system", "content": prompts.get_system_prompt(self.profile)}] + recent
+        system_content = prompts.get_system_prompt(self.profile)
+        if extra_system:
+            system_content += "\n" + extra_system
+        return [{"role": "system", "content": system_content}] + recent
 

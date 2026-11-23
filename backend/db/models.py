@@ -3,13 +3,46 @@ Database tables. Multi-tenant: every row has user_id and every
 query must filter by it. Migrations: Alembic.
 """
 
+import json
 import uuid
 from datetime import datetime
+from typing import Any, Optional, List
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
 
 from backend.db.base import Base
+
+
+class EmbeddingVector(TypeDecorator):
+    """
+    Stores 384-dimensional embedding vectors transparently as JSONB.
+    Handles both list outputs from asyncpg/JSONB and string formats safely without crashing.
+    """
+    impl = JSON
+    cache_ok = True
+
+    def process_bind_param(self, value: Any, dialect: Any) -> Any:
+        if value is None:
+            return None
+        if hasattr(value, "tolist"):
+            return value.tolist()
+        return list(value)
+
+    def process_result_value(self, value: Any, dialect: Any) -> Optional[List[float]]:
+        if value is None:
+            return None
+        if isinstance(value, list):
+            return [float(x) for x in value]
+        if isinstance(value, str):
+            try:
+                parsed = json.loads(value)
+                if isinstance(parsed, list):
+                    return [float(x) for x in parsed]
+            except Exception:
+                return [float(x) for x in value.strip("[]").split(",") if x.strip()]
+        return [float(x) for x in value]
 
 
 def _uuid() -> str:
@@ -237,8 +270,11 @@ class KBDocument(TimestampMixin, Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     filename: Mapped[str] = mapped_column(String(255))
+    file_path: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     chars: Mapped[int] = mapped_column(Integer, default=0)
     chunks: Mapped[int] = mapped_column(Integer, default=0)
+    content_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="processing", nullable=False)
 
 
 class KBChunk(Base):
@@ -248,3 +284,7 @@ class KBChunk(Base):
     user_id: Mapped[str] = mapped_column(String(36), index=True)
     idx: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[Optional[List[float]]] = mapped_column(EmbeddingVector, nullable=True)
+    page_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    page_end: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    content_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
