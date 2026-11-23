@@ -10,11 +10,13 @@ everything else it says is spoken, sentence by sentence, exactly like personal m
 import asyncio
 import json
 import logging
+import re
 import time
 from datetime import date
 
 from backend.business import kb, slots
 from backend.business.prompts import build_business_prompt, business_greeting, followup_text
+from backend.business.rag_tool import rag_answer
 from backend.pipeline import prompts
 from backend.pipeline.text import SentenceSplitter
 from backend.pipeline.understanding import normalize_phone
@@ -43,6 +45,17 @@ class BusinessAgent:
         self.profile = session.profile
         self.biz = self.profile.business or {}
 
+    @property
+    def kb_user_id(self) -> str:
+        """
+        Get the user_id to use for Knowledge Base queries.
+        Falls back to 'demo-user' for the default owner profile to match
+        the KB dashboard's behavior when not authenticated.
+        """
+        if self.profile.is_default:
+            return "demo-user"
+        return self.profile.user_id
+
     # ---------------- greeting and turns ----------------
     def greeting(self) -> str:
         return business_greeting(self.profile, self.s.language)
@@ -51,15 +64,105 @@ class BusinessAgent:
     def booking_on(self) -> bool:
         return bool(self.biz.get("booking_enabled", True)) and self.profile.tool("booking")
 
+    # Keywords that suggest the caller wants an action (booking, transfer, message)
+    ACTION_KEYWORDS = {
+        "book", "booking", "appointment", "schedule", "reserve", "slot", "time",
+        "transfer", "handoff", "person", "human", "staff", "operator", "representative",
+        "message", "take a message", "leave a message", "call me back", "callback",
+        "end", "goodbye", "bye", "hang up",
+    }
+
+    def _looks_like_action(self, text: str) -> bool:
+        """Check if the query looks like it needs an action (tool use) rather than just information."""
+        text_lower = text.lower()
+        return any(kw in text_lower for kw in self.ACTION_KEYWORDS)
+
     async def handle_turn(self, text: str, metrics: dict, turn_end: float) -> None:
-        faq: list[str] = []
+        """
+        Handle a caller turn using RAG for knowledge questions,
+        falling back to tool-calling for actions.
+        """
+        # Track if we used RAG for this turn
+        used_rag = False
+        rag_answer_text = None
+        
+        # Try RAG first for knowledge questions (not action-oriented)
         if self.biz.get("faq_enabled", True) and self.profile.tool("faq"):
+            if not self._looks_like_action(text):
+                t = time.perf_counter()
+                try:
+                    rag_result = await rag_answer(
+                        user_id=self.kb_user_id,
+                        query=text,
+                        default_language=self.s.language,
+                        strategy="hybrid_rrf",
+                        top_k=6,
+                    )
+                    metrics["rag_ms"] = round((time.perf_counter() - t) * 1000, 1)
+                    
+                    if not rag_result["should_abstain"] and rag_result["answer"]:
+                        # RAG provided a confident answer - speak it directly
+                        rag_answer_text = rag_result["answer"]
+                        used_rag = True
+                        citations = rag_result.get("citations", [])
+                        doc_name = citations[0].get("document_filename") if citations else None
+                        await self.s.send({
+                            "type": "rag_status",
+                            "used": True,
+                            "count": rag_result.get("retrieved_chunks_count", len(citations)),
+                            "confidence": rag_result.get("confidence", 1.0),
+                            "document": doc_name,
+                            "strategy": rag_result.get("retrieval_strategy", "hybrid_rrf"),
+                        })
+                        await self.s._speak_fixed(rag_answer_text, remember=True)
+                        # Log RAG usage for debugging
+                        logger.info(
+                            "RAG answer: confidence=%.2f, chunks=%d, strategy=%s",
+                            rag_result["confidence"],
+                            rag_result["retrieved_chunks_count"],
+                            rag_result["retrieval_strategy"],
+                        )
+                        return
+                    else:
+                        # RAG abstained - respond directly instead of falling through to tool-calling
+                        # which could trigger WhatsApp relay via LLM tool-use
+                        await self.s.send({"type": "rag_status", "used": False, "count": 0})
+                        # RAG abstained - log reason and respond directly to caller
+                        abstention_reason = rag_result.get("abstention_reason")
+                        rag_confidence = rag_result.get("confidence", 0.0)
+                        logger.info(
+                            "RAG abstained: reason=%s, confidence=%.2f",
+                            abstention_reason,
+                            rag_confidence,
+                        )
+                        
+                        # Respond directly to caller - do not fall through to LLM tool-calling
+                        # which could trigger WhatsApp relay unnecessarily
+                        await self.s._speak_fixed(
+                            prompts.repeat_line(self.s.language, profile=self.profile),
+                            remember=False,
+                        )
+                        # Notify owner of unanswered question via WhatsApp relay
+                        await self._notify(
+                            f"🙋 Call #{self.s.call_id}{self.s.caller_label} - RAG couldn't answer: "
+                            f"'{text}' (reason: {abstention_reason}, confidence={rag_confidence:.2f})"
+                        )
+                        return
+                except Exception as exc:
+                    logger.exception("RAG answer generation failed, falling back to tool-calling")
+                    metrics["rag_ms"] = round((time.perf_counter() - t) * 1000, 1)
+        
+        # Fallback: Use existing tool-calling flow for actions or when RAG abstains
+        # Get FAQ chunks for context (legacy BM25 search for backward compatibility)
+        faq: list[str] = []
+        if self.biz.get("faq_enabled", True) and self.profile.tool("faq") and not used_rag:
             t = time.perf_counter()
             try:
-                faq = await kb.search(self.profile.user_id, text)
+                faq = await kb.search(self.kb_user_id, text)
             except Exception:
                 logger.exception("FAQ search failed")
             metrics["rag_ms"] = round((time.perf_counter() - t) * 1000, 1)
+        
         system = build_business_prompt(self.profile, faq, self.booking_on)
         for step in range(MAX_TOOL_STEPS + 1):
             recent = self.s.history[-12:]

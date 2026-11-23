@@ -1,5 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { LiveCallClient } from '../services/liveCall';
+import KnowledgeBase from './KnowledgeBase';
+import { useAuth } from '../context/AuthContext';
+
+const API_BASE = import.meta.env.VITE_BACKEND_URL || '';
 
 const LABELS = {
   idle: 'Press Start to begin a call',
@@ -15,7 +19,9 @@ const LABELS = {
 const avg = (values) =>
   values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null;
 
-export default function LiveCall() {
+function LiveCall() {
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState('live'); // 'live' | 'kb'
   const [status, setStatus] = useState('idle');
   const [phoneSim, setPhoneSim] = useState(false);
   const [relayWanted, setRelayWanted] = useState(true);
@@ -25,6 +31,12 @@ export default function LiveCall() {
   const [delays, setDelays] = useState([]);
   const [error, setError] = useState('');
   const [vadName, setVadName] = useState('');
+  const [kbStatus, setKbStatus] = useState({ 
+    loading: true, 
+    documentCount: 0, 
+    indexed: false,
+    error: null 
+  });
   const clientRef = useRef(null);
   const agentTurnOpen = useRef(false);
   const endingRef = useRef(false);
@@ -32,19 +44,33 @@ export default function LiveCall() {
   useEffect(() => { statusRef.current = status; }, [status]);
   const logRef = useRef(null);
 
-  useEffect(() => () => clientRef.current && clientRef.current.stop(), []);
-  useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [messages]);
-
-  const addAgentText = (text) => {
-    setMessages((prev) => {
-      const last = prev[prev.length - 1];
-      if (agentTurnOpen.current && last && last.role === 'agent') {
-        return [...prev.slice(0, -1), { ...last, text: `${last.text} ${text}` }];
+  // Fetch KB status on mount
+  const fetchKbStatus = useCallback(async () => {
+    try {
+      setKbStatus(prev => ({ ...prev, loading: true, error: null }));
+      // Backend uses default account (owner) for KB, no user_id query param needed
+      const response = await fetch(`${API_BASE}/api/kb`);
+      if (response.ok) {
+        const data = await response.json();
+        // Backend returns array directly, not wrapped in documents/items
+        const docs = Array.isArray(data) ? data : (data.documents || data.items || []);
+        setKbStatus({
+          loading: false,
+          documentCount: docs.length,
+          indexed: docs.length > 0,
+          error: null
+        });
+      } else {
+        setKbStatus({ loading: false, documentCount: 0, indexed: false, error: 'Failed to load KB status' });
       }
-      agentTurnOpen.current = true;
-      return [...prev, { role: 'agent', text }];
-    });
-  };
+    } catch (err) {
+      setKbStatus({ loading: false, documentCount: 0, indexed: false, error: err.message });
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchKbStatus();
+  }, [fetchKbStatus]);
 
   const onEvent = (msg) => {
     switch (msg.type) {
@@ -142,13 +168,15 @@ export default function LiveCall() {
 
   return (
     <div className="live-call">
-      {/* 3D Background Orbs */}
-      <div className="bg-orb orb-1"></div>
-      <div className="bg-orb orb-2"></div>
-      <div className="bg-orb orb-3"></div>
-      <div className="floating-particles" aria-hidden="true">
-        {[...Array(15)].map((_, i) => (
-          <div key={i} className="particle" style={{ 
+      {/* Ambient Background */}
+      <div className="live-bg" />
+      <div className="live-glow live-glow--peach" />
+      <div className="live-glow live-glow--lavender" />
+      
+      {/* Floating Particles */}
+      <div className="live-particles" aria-hidden="true">
+        {[...Array(20)].map((_, i) => (
+          <div key={i} className="live-particle" style={{ 
             left: `${Math.random() * 100}%`, 
             top: `${Math.random() * 100}%`,
             animationDelay: `${Math.random() * 8}s`,
@@ -157,155 +185,211 @@ export default function LiveCall() {
         ))}
       </div>
 
-      {/* 3D Floating Images & Shapes - Live Call Specific */}
-      <div className="floating-3d-container" aria-hidden="true">
-        <div className="floating-3d-item" style={{ left: '5%', top: '75%', animationDelay: '-4s', animationDuration: '20s' }}>
-          <div className="floating-3d-shape" />
+      {/* Floating Feature Labels */}
+      <div className="live-floating-labels" aria-hidden="true">
+        <div className="live-float-label" style={{ top: '14%', left: '8%', animationDelay: '0s' }}>
+          <span className="live-float-icon">🤖</span>
+          <span className="live-float-text">AI Agent</span>
         </div>
-        <div className="floating-3d-item" style={{ left: '85%', top: '65%', animationDelay: '-6s', animationDuration: '17s' }}>
-          <div className="floating-3d-shape" />
+        <div className="live-float-label" style={{ top: '20%', right: '10%', animationDelay: '2s' }}>
+          <span className="live-float-icon">🎙</span>
+          <span className="live-float-text">Speak Freely</span>
         </div>
-        <div className="floating-3d-item" style={{ left: '12%', top: '40%', animationDelay: '-1s', animationDuration: '22s' }}>
-          <div className="floating-3d-ring" />
+        <div className="live-float-label" style={{ bottom: '20%', left: '10%', animationDelay: '4s' }}>
+          <span className="live-float-icon">📞</span>
+          <span className="live-float-text">Live Call</span>
         </div>
-        <div className="floating-3d-item" style={{ left: '78%', top: '50%', animationDelay: '-3s', animationDuration: '24s' }}>
-          <div className="floating-3d-ring" />
-        </div>
-        <div className="floating-3d-item" style={{ left: '20%', top: '85%', animationDelay: '0s', animationDuration: '19s' }}>
-          <div className="floating-3d-glow" />
-        </div>
-        <div className="floating-3d-item" style={{ left: '70%', top: '5%', animationDelay: '-5s', animationDuration: '21s' }}>
-          <div className="floating-3d-glow" />
-        </div>
-        <div className="floating-3d-item" style={{ left: '8%', top: '55%', animationDelay: '-2s', animationDuration: '18s' }}>
-          <div className="floating-3d-card glass-card">
-            <span className="floating-3d-card-icon">📞</span>
-            <span className="floating-3d-card-text">Live Call</span>
-          </div>
-        </div>
-        <div className="floating-3d-item" style={{ left: '82%', top: '30%', animationDelay: '-4s', animationDuration: '20s' }}>
-          <div className="floating-3d-card glass-card">
-            <span className="floating-3d-card-icon">🎙️</span>
-            <span className="floating-3d-card-text">Speak Freely</span>
-          </div>
-        </div>
-        <div className="floating-3d-item" style={{ left: '15%', top: '25%', animationDelay: '-3s', animationDuration: '23s' }}>
-          <div className="floating-3d-card glass-card">
-            <span className="floating-3d-card-icon">🤖</span>
-            <span className="floating-3d-card-text">AI Agent</span>
-          </div>
-        </div>
-        <div className="floating-3d-item" style={{ left: '75%', top: '75%', animationDelay: '-5s', animationDuration: '16s' }}>
-          <div className="floating-3d-card glass-card">
-            <span className="floating-3d-card-icon">💚</span>
-            <span className="floating-3d-card-text">WhatsApp</span>
-          </div>
+        <div className="live-float-label" style={{ bottom: '14%', right: '8%', animationDelay: '6s' }}>
+          <span className="live-float-icon">💚</span>
+          <span className="live-float-text">WhatsApp</span>
         </div>
       </div>
 
-      <header className="app-header">
-        <div className="brand-logo">
-          <span className="logo-pulse"></span>
-          <h1 className="brand-title gradient-text">LIVE CALL</h1>
+      <header className="live-header">
+        <div className="live-mode-selector">
+          <button
+            className={`live-mode-tab ${activeTab === 'live' ? 'active' : ''}`}
+            onClick={() => setActiveTab('live')}
+            aria-selected={activeTab === 'live'}
+          >
+            <span className="live-mode-icon">📞</span>
+            <span className="live-mode-label">Live call</span>
+          </button>
+          <button
+            className={`live-mode-tab ${activeTab === 'kb' ? 'active' : ''}`}
+            onClick={() => { setActiveTab('kb'); fetchKbStatus(); }}
+            aria-selected={activeTab === 'kb'}
+          >
+            <span className="live-mode-icon">🎙</span>
+            <span className="live-mode-label">Push-to-talk</span>
+          </button>
         </div>
-        <p className="brand-subtitle">Talk naturally in Hindi or English. Interrupt any time.</p>
+        <h1 className="live-title">
+          <span className="live-status-dot" />
+          LIVE CALL
+        </h1>
+        <p className="live-subtitle">Talk naturally in Hindi or English. Interrupt any time.</p>
       </header>
 
       {error && (
-        <div className="error-banner glass-card">
-          <span className="error-icon">⚠️</span>
-          <span className="error-text">{error}</span>
+        <div className="live-error-banner">
+          <span className="live-error-icon">⚠️</span>
+          <span className="live-error-text">{error}</span>
         </div>
       )}
 
-      <div className="stage-card glass-card">
-        <div className={`live-orb live-orb--${status}`} />
-        <div className="state-badge glass-card">
-          <span className="state-pulse"></span>
-          <span className="state-text">{LABELS[status]}</span>
-        </div>
+      {activeTab === 'live' ? (
+        <main className="live-main">
+          <div className="live-assistant-panel">
+            {/* AI Orb */}
+            <div className="live-orb-wrapper">
+              <div className={`live-orb live-orb--${status}`} />
+              <div className="live-orb-ring live-orb-ring-1" />
+              <div className="live-orb-ring live-orb-ring-2" />
+              <div className="live-orb-ring live-orb-ring-3" />
+              <div className="live-orb-ring live-orb-ring-4" />
+              <div className="live-orb-core" />
+            </div>
 
-        <div className="live-actions">
-          {!inCall ? (
-            <button className="live-btn live-btn--start btn-3d" onClick={start} disabled={status === 'connecting'}>
-              Start call
-            </button>
-          ) : (
-            <>
-              {status === 'agent' && (
-                <button className="live-btn btn-3d" onClick={() => clientRef.current.interrupt()}>
-                  Stop agent
+            {/* Status */}
+            <div className="live-status-pill">
+              <span className="live-status-text">{LABELS[status]}</span>
+            </div>
+
+            {/* Primary Button */}
+            <div className="live-primary-actions">
+              {!inCall ? (
+                <button 
+                  className="live-btn live-btn--start" 
+                  onClick={start} 
+                  disabled={status === 'connecting'}
+                >
+                  Start call
                 </button>
+              ) : (
+                <>
+                  {status === 'agent' && (
+                    <button className="live-btn live-btn--interrupt" onClick={() => clientRef.current.interrupt()}>
+                      Stop agent
+                    </button>
+                  )}
+                  <button className="live-btn live-btn--end" onClick={end}>
+                    End call
+                  </button>
+                </>
               )}
-              <button className="live-btn live-btn--end btn-3d" onClick={end}>
-                End call
-              </button>
-            </>
-          )}
-        </div>
+            </div>
 
-        <label className="live-toggle glass-card">
-          <input
-            type="checkbox"
-            checked={phoneSim}
-            disabled={inCall}
-            onChange={(e) => setPhoneSim(e.target.checked)}
-          />
-          Phone-quality audio (8 kHz simulation)
-        </label>
-        <label className="live-toggle glass-card">
-          <input
-            type="checkbox"
-            checked={relayWanted}
-            disabled={inCall}
-            onChange={(e) => setRelayWanted(e.target.checked)}
-          />
-          Relay the caller to my WhatsApp
-        </label>
-        {relayInfo && (
-          <p className="live-hint glass-card">
-            {relayInfo.on
-              ? `Relay on: call #${relayInfo.callId}. Reply on WhatsApp; /msg takes a message, /end ends the call.`
-              : relayWanted
-                ? 'Relay off: no channel configured on the server (check RELAY_CHANNEL and Twilio settings).'
-                : 'Relay off: the agent answers by itself.'}
-          </p>
-        )}
-        {vadName && <p className="live-hint glass-card">Turn detection: {vadName === 'silero' ? 'Silero VAD' : 'energy (fallback)'}</p>}
-      </div>
+            {/* Settings */}
+            <div className="live-settings">
+              <label className="live-toggle">
+                <input
+                  type="checkbox"
+                  checked={phoneSim}
+                  disabled={inCall}
+                  onChange={(e) => setPhoneSim(e.target.checked)}
+                />
+                <span className="live-toggle-track"></span>
+                <span className="live-toggle-thumb"></span>
+                <span className="live-toggle-label">Phone-quality audio (8 kHz simulation)</span>
+              </label>
+              <label className="live-toggle">
+                <input
+                  type="checkbox"
+                  checked={relayWanted}
+                  disabled={inCall}
+                  onChange={(e) => setRelayWanted(e.target.checked)}
+                />
+                <span className="live-toggle-track"></span>
+                <span className="live-toggle-thumb"></span>
+                <span className="live-toggle-label">Relay the caller to my WhatsApp</span>
+              </label>
+            </div>
 
-      <div className="live-metrics glass-card">
-        <div className="live-metric">
-          <span className="live-metric__label">Reply delay (last)</span>
-          <span className="live-metric__value gradient-text">{lastMetrics ? `${Math.round(lastMetrics.first_audio_ms)} ms` : '-'}</span>
-        </div>
-        <div className="live-metric">
-          <span className="live-metric__label">Average ({delays.length} turns)</span>
-          <span className="live-metric__value gradient-text">{avg(delays) !== null ? `${avg(delays)} ms` : '-'}</span>
-        </div>
-        <div className="live-metric live-metric--wide">
-          <span className="live-metric__label">Last turn breakdown</span>
-          <span className="live-metric__detail">
-            {lastMetrics
-              ? `STT ${Math.round(lastMetrics.stt_ms)} · LLM first token ${Math.round(lastMetrics.llm_ttft_ms || 0)} · TTS ${Math.round(lastMetrics.tts_first_ms)} ms`
-              : 'Speak to see where the time goes'}
-          </span>
-        </div>
-      </div>
-
-      <div className="live-log glass-card" ref={logRef}>
-        {messages.length === 0 && <p className="live-hint">The conversation will appear here.</p>}
-        {messages.map((m, i) => (
-          <div key={i} className={`live-bubble live-bubble--${m.role} glass-card`}>
-            <span className="live-bubble__who">
-              {m.role === 'user' ? 'Caller (you)' : m.role === 'owner' ? 'Owner on WhatsApp' : 'Agent'}
-            </span>
-            <span>{m.text}</span>
-            {m.relayed && <span className="live-bubble__tag live-bubble__tag--ok glass-card">sent to WhatsApp</span>}
-            {m.interrupted && <span className="live-bubble__tag glass-card">interrupted</span>}
+            {relayInfo && (
+              <p className="live-hint">
+                {relayInfo.on
+                  ? `Relay on: call #${relayInfo.callId}. Reply on WhatsApp; /msg takes a message, /end ends the call.`
+                  : relayWanted
+                    ? 'Relay off: no channel configured on the server (check RELAY_CHANNEL and Twilio settings).'
+                    : 'Relay off: the agent answers by itself.'}
+              </p>
+            )}
+            {vadName && <p className="live-hint">Turn detection: {vadName === 'silero' ? 'Silero VAD' : 'energy (fallback)'}</p>}
+            <div className="live-kb-status">
+              <span className="live-kb-dot" style={{ backgroundColor: kbStatus.loading ? '#f59e0b' : kbStatus.indexed ? '#22c55e' : '#ef4444' }} />
+              <span>
+                {kbStatus.loading 
+                  ? 'Knowledge Base: Loading...' 
+                  : kbStatus.indexed 
+                    ? `Knowledge Base: Ready (${kbStatus.documentCount} document${kbStatus.documentCount !== 1 ? 's' : ''} indexed)`
+                    : kbStatus.error
+                      ? `Knowledge Base: ${kbStatus.error}`
+                      : 'Knowledge Base: No documents uploaded'}
+              </span>
+            </div>
           </div>
-        ))}
-      </div>
+
+          {/* Conversation + Metrics */}
+          <div className="live-lower-section">
+            <div className="live-conversation-panel">
+              <div className="live-conversation-header">
+                <h3 className="live-conversation-title">Conversation</h3>
+                <button className="live-btn-live live-btn-clear" onClick={() => {
+                  setMessages([]);
+                  setCurrentTransient('');
+                }}>
+                  Clear
+                </button>
+              </div>
+              <div className="live-log" ref={logRef}>
+                {messages.length === 0 && (
+                  <div className="live-empty-conversation">
+                    <span className="live-empty-icon">💬</span>
+                    <p className="live-empty-text">The conversation will appear here.</p>
+                  </div>
+                )}
+                {messages.map((m, i) => (
+                  <div key={i} className={`live-bubble live-bubble--${m.role}`}>
+                    <span className="live-bubble__who">
+                      {m.role === 'user' ? 'Caller (you)' : m.role === 'owner' ? 'Owner on WhatsApp' : 'Agent'}
+                    </span>
+                    <span className="live-bubble__text">{m.text}</span>
+                    {m.relayed && <span className="live-bubble__tag live-bubble__tag--ok">sent to WhatsApp</span>}
+                    {m.interrupted && <span className="live-bubble__tag">interrupted</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="live-metrics-panel">
+              <h3 className="live-metrics-title">Performance</h3>
+              <div className="live-metrics-grid">
+                <div className="live-metric-card">
+                  <span className="live-metric-label">Reply delay (last)</span>
+                  <span className="live-metric-value">{lastMetrics ? `${Math.round(lastMetrics.first_audio_ms)} ms` : '-'}</span>
+                </div>
+                <div className="live-metric-card">
+                  <span className="live-metric-label">Average ({delays.length} turns)</span>
+                  <span className="live-metric-value">{avg(delays) !== null ? `${avg(delays)} ms` : '-'}</span>
+                </div>
+                <div className="live-metric-card live-metric-card--breakdown">
+                  <span className="live-metric-label">Last turn breakdown</span>
+                  <span className="live-metric-detail">
+                    {lastMetrics
+                      ? `STT ${Math.round(lastMetrics.stt_ms)} · LLM ${Math.round(lastMetrics.llm_ttft_ms || 0)} · TTS ${Math.round(lastMetrics.tts_first_ms)} ms`
+                      : 'Speak to see where the time goes'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+      ) : (
+        <KnowledgeBase />
+      )}
     </div>
   );
 }
+
+export default LiveCall;
