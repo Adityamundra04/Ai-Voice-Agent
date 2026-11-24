@@ -72,6 +72,11 @@ function LiveCall() {
     fetchKbStatus();
   }, [fetchKbStatus]);
 
+  const addAgentText = (text) => {
+    setMessages((prev) => [...prev, { role: 'agent', text }]);
+    agentTurnOpen.current = false;
+  };
+
   const onEvent = (msg) => {
     switch (msg.type) {
       case 'ready':

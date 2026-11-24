@@ -288,3 +288,18 @@ class KBChunk(Base):
     page_number: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     page_end: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     content_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+
+
+class ConversationEvent(TimestampMixin, Base):
+    """Unified conversation event model for complete call history."""
+    __tablename__ = "conversation_events"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    call_id: Mapped[str] = mapped_column(String(36), index=True)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    event_type: Mapped[str] = mapped_column(String(30))  # transcript, agent_response, owner_reply, system_event, rag_status, etc.
+    speaker: Mapped[str] = mapped_column(String(20))  # caller, agent, owner, system
+    message: Mapped[str] = mapped_column(Text)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    delivery_status: Mapped[str] = mapped_column(String(20), default="pending")  # pending, delivered, failed
+    source: Mapped[Optional[str]] = mapped_column(String(30))  # rag, relay, llm, calendar, etc.
+    event_metadata: Mapped[Optional[dict]] = mapped_column(JSON)

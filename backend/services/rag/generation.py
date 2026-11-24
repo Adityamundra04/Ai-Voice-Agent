@@ -54,9 +54,11 @@ class AnswerConfig:
     max_context_chunks: int = 8
     max_context_tokens: int = 3000
     min_relevance_score: float = 0.001
-    confidence_threshold: float = 0.02
+    confidence_threshold: float = 0.005  # Lowered from 0.02 to accommodate RRF scores
     temperature: float = 0.1
     max_answer_tokens: int = 500
+    # Retrieval diagnostics
+    enable_retrieval_logging: bool = True
 
 
 class ContextBuilder:
@@ -178,6 +180,20 @@ class GroundedAnswerGenerator:
         
         raw_results = retrieval_results.copy()
         
+        # RETRIEVAL DIAGNOSTICS: Log retrieval details
+        if self.config.enable_retrieval_logging:
+            logger.info(
+                "RAG Retrieval: user_id=%s, query=%s, strategy=%s, top_k=%d, results=%d, max_score=%.4f",
+                user_id, query[:100], strategy.value, top_k, len(retrieval_results),
+                max((r.get("score", 0) for r in retrieval_results), default=0.0)
+            )
+            for i, r in enumerate(retrieval_results[:5]):
+                logger.debug(
+                    "  Result %d: score=%.4f, source=%s, doc=%s, chunk_id=%s, page=%s, text_preview=%s",
+                    i, r.get("score", 0), r.get("source"), r.get("document_filename"),
+                    r.get("chunk_id"), r.get("page_number"), r.get("text", "")[:80]
+                )
+        
         # 2. Check if we have any results
         if not retrieval_results:
             return GroundedAnswer(
@@ -193,6 +209,11 @@ class GroundedAnswerGenerator:
         # 3. Check confidence (max score)
         max_score = max(r.get("score", 0) for r in retrieval_results)
         if max_score < self.config.confidence_threshold:
+            if self.config.enable_retrieval_logging:
+                logger.warning(
+                    "RAG Low Confidence: max_score=%.4f < threshold=%.4f, query=%s",
+                    max_score, self.config.confidence_threshold, query[:100]
+                )
             return GroundedAnswer(
                 answer="The available information in your documents doesn't seem relevant enough to answer this question confidently.",
                 citations=[],

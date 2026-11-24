@@ -56,6 +56,7 @@ from backend.tools import contacts as contacts_mod
 from backend.tools import scheduling as sch
 from backend.tools.calendar import calendar_for
 from backend.tools.gmail import format_results, gmail_for
+from backend.services.conversation import record_conversation_event
 
 logger = logging.getLogger("ai_voice_agent.session")
 
@@ -318,6 +319,17 @@ class VoiceSession:
         self.language = _language_of(text)
         self.history.append({"role": "user", "content": text})
         await self.send({"type": "transcript", "role": "user", "text": text})
+        
+        # Record conversation event for caller transcript
+        await record_conversation_event(
+            call_id=self.call_id,
+            user_id=self.profile.user_id,
+            event_type="transcript",
+            speaker="caller",
+            message=text,
+            source="stt",
+            delivery_status="delivered",
+        )
 
         # Always try RAG first for knowledge questions (unless it's an action-oriented query)
         # Check if this looks like an action (booking, transfer, message, etc.)
@@ -491,6 +503,18 @@ class VoiceSession:
         self._record_relay("in", text)
         self._rec("turn", call_id=self.db_id, speaker="owner", text=text)
         await self.send({"type": "owner_message", "text": text})
+        
+        # Record conversation event for owner message
+        await record_conversation_event(
+            call_id=self.call_id,
+            user_id=self.profile.user_id,
+            event_type="owner_message",
+            speaker="owner",
+            message=text,
+            source="whatsapp",
+            delivery_status="received",
+        )
+        
         if self._busy():  # let the current line (e.g. transcribing a new turn) finish first
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(asyncio.shield(self.response_task), timeout=10)
@@ -722,7 +746,7 @@ class VoiceSession:
         await self._send_audio(sentence, audio)
         spoken.append(sentence)
 
-    async def _speak_tts(self, text: str, remember: bool = True) -> None:
+    async def _speak_tts(self, text: str, remember: bool = True, source: str = "llm") -> None:
         text = clean_for_tts(text)
         if not text:
             return
@@ -730,6 +754,17 @@ class VoiceSession:
         await self._send_audio(text, await self._synth(text))
         if remember:
             self.history.append({"role": "assistant", "content": text})
+        
+        # Record conversation event for TTS output
+        await record_conversation_event(
+            call_id=self.call_id,
+            user_id=self.profile.user_id,
+            event_type="agent_response",
+            speaker="agent",
+            message=text,
+            source=source,
+            delivery_status="delivered",
+        )
 
     def _backup_voices(self) -> list[TTSProvider]:
         if isinstance(self.tts, EdgeTTSProvider):
@@ -760,7 +795,7 @@ class VoiceSession:
     async def _synth(self, text: str) -> bytes:
         return await self._voice(lambda tts: tts.synthesize(text))
 
-    async def _speak_fixed(self, text: str, remember: bool = True) -> None:
+    async def _speak_fixed(self, text: str, remember: bool = True, source: str = "llm") -> None:
         try:
             audio = await self._voice(lambda tts: synthesize_cached(tts, text))
         except Exception as exc:
@@ -775,6 +810,17 @@ class VoiceSession:
         await self._send_audio(text, audio)
         if remember:
             self.history.append({"role": "assistant", "content": text})
+        
+        # Record conversation event for agent response
+        await record_conversation_event(
+            call_id=self.call_id,
+            user_id=self.profile.user_id,
+            event_type="agent_response",
+            speaker="agent",
+            message=text,
+            source=source,
+            delivery_status="delivered",
+        )
 
     def _record_relay(self, direction: str, body: str) -> None:
         if direction == "out":

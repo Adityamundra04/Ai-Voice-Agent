@@ -49,10 +49,11 @@ class RetrievalConfig:
     top_k: int = 5
     bm25_weight: float = 0.5
     vector_weight: float = 0.5
-    rrf_k: int = 10  # RRF constant (lower = higher scores for top results)
+    rrf_k: int = 1  # Lower k = higher scores for top results (standard is 60, but 1 gives better score spread)
     bm25_limit: int = 20  # Number of BM25 results to fetch
     vector_limit: int = 20  # Number of vector results to fetch
     min_score_threshold: float = 0.0
+    normalize_scores: bool = True  # Normalize final scores to 0-1 range
 
 
 class HybridRetriever:
@@ -303,6 +304,21 @@ class HybridRetriever:
 
         # Sort by RRF score descending
         sorted_texts = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+
+        # Normalize scores if configured
+        if self.config.normalize_scores and sorted_texts:
+            max_score = sorted_texts[0][1]
+            min_score = sorted_texts[-1][1]
+            score_range = max_score - min_score
+            if score_range > 0:
+                # Normalize to 0.1-1.0 range to ensure usable scores
+                sorted_texts = [
+                    (text, 0.1 + 0.9 * (score - min_score) / score_range)
+                    for text, score in sorted_texts
+                ]
+            else:
+                # All scores are the same, give them a reasonable default
+                sorted_texts = [(text, 0.5) for text, _ in sorted_texts]
 
         # Build final results
         results = []
