@@ -1,3 +1,6 @@
+/* Admin Dashboard Styles */
+@import './pages/admin/admin.css';
+
 .search-error {
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);

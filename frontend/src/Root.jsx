@@ -5,6 +5,14 @@ import LiveCall from './components/LiveCall';
 import StartPage from './components/StartPage';
 import ProjectInquiry from './components/ProjectInquiry';
 import KnowledgeBase from './components/KnowledgeBase';
+import { AdminLayout } from './pages/admin/AdminLayout';
+import { AdminDashboard } from './pages/admin/AdminDashboard';
+import { CustomersPage } from './pages/admin/CustomersPage';
+import { AgentsPage } from './pages/admin/AgentsPage';
+import { KnowledgeBasesPage } from './pages/admin/KnowledgeBasesPage';
+import { AnalyticsPage } from './pages/admin/AnalyticsPage';
+import { ActivityPage } from './pages/admin/ActivityPage';
+import { SettingsPage } from './pages/admin/SettingsPage';
 import { AuthProvider } from './context/AuthContext';
 
 function Root() {
@@ -23,6 +31,17 @@ function Root() {
             <Route path="/app/live" element={<AppShell mode="live" />} />
             <Route path="/app/ptt" element={<AppShell mode="ptt" />} />
             <Route path="/app/kb" element={<KnowledgeBase />} />
+
+            {/* Admin Dashboard */}
+            <Route element={<AdminLayout />}>
+              <Route path="/admin" element={<AdminDashboard />} />
+              <Route path="/admin/customers" element={<CustomersPage />} />
+              <Route path="/admin/agents" element={<AgentsPage />} />
+              <Route path="/admin/knowledge-bases" element={<KnowledgeBasesPage />} />
+              <Route path="/admin/analytics" element={<AnalyticsPage />} />
+              <Route path="/admin/activity" element={<ActivityPage />} />
+              <Route path="/admin/settings" element={<SettingsPage />} />
+            </Route>
 
             {/* Fallback - redirect to home */}
             <Route path="*" element={<Navigate to="/" replace />} />

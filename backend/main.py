@@ -13,6 +13,7 @@ from backend.config import settings
 from backend.db.base import dispose_engine
 from backend.db.recorder import recorder
 from backend.routes.account import router as account_router
+from backend.routes.admin import router as admin_router
 from backend.routes.business import router as business_router
 from backend.routes.calls import router as calls_router
 from backend.routes.contacts import router as contacts_router
@@ -120,6 +121,7 @@ app.include_router(integrations_router)
 app.include_router(metrics_router)
 app.include_router(account_router)
 app.include_router(business_router)
+app.include_router(admin_router)
 
 
 @app.get("/")
