@@ -99,14 +99,19 @@ class VoiceSession:
         self.segmenter = VADSegmenter(vad)
         self.phone_sim = settings.PHONE_SIM if phone_sim is None else phone_sim
         self.hub = hub or relay_hub
-        wants_relay = self.profile.relay_enabled if relay is None else relay
         has_number = self.profile.is_default or bool(self.profile.owner_whatsapp)
         self.business = None
-        if self.profile.business_mode and relay is not True:
+        
+        # Business mode: always use BusinessAgent, which handles RAG first and WhatsApp fallback on abstention
+        # Ignore the frontend 'relay' parameter in business mode
+        if self.profile.business_mode:
             from backend.business.agent import BusinessAgent
-
-            self.business = BusinessAgent(self)  # business mode: the agent answers for the business itself
+            self.business = BusinessAgent(self)
             wants_relay = False
+        else:
+            # Personal mode: respect the frontend relay parameter
+            wants_relay = self.profile.relay_enabled if relay is None else relay
+        
         self.relay = bool(wants_relay and has_number and self.hub.available())
         self.owner_to = None if self.profile.is_default else self.profile.owner_whatsapp
 
@@ -314,17 +319,101 @@ class VoiceSession:
         self.history.append({"role": "user", "content": text})
         await self.send({"type": "transcript", "role": "user", "text": text})
 
-        if self.relay:
-            await self._relay_caller_turn(text, metrics, turn_end)
-        elif self.business is not None:
-            await self.business.handle_turn(text, metrics, turn_end)
-        else:
-            rag_context = ""
+        # Always try RAG first for knowledge questions (unless it's an action-oriented query)
+        # Check if this looks like an action (booking, transfer, message, etc.)
+        action_keywords = {
+            "book", "booking", "appointment", "schedule", "reserve", "slot", "time",
+            "transfer", "handoff", "person", "human", "staff", "operator", "representative",
+            "message", "take a message", "leave a message", "call me back", "callback",
+            "end", "goodbye", "bye", "hang up",
+        }
+        text_lower = text.lower()
+        looks_like_action = any(kw in text_lower for kw in action_keywords)
+
+        # Try RAG first if KB is available and not an action
+        rag_used = False
+        rag_abstained = False
+        rag_result = None
+        rag_confidence = 0.0
+        
+        if self.profile.tool("faq") and not looks_like_action:
             try:
                 from backend.business import kb
-                results = await kb.hybrid_search(user_id=self._uid, query=text, k=4)
-                if not results and self._uid != "demo-user":
-                    results = await kb.hybrid_search(user_id="demo-user", query=text, k=4)
+                from backend.services.rag.generation import generate_grounded_answer
+                
+                # For default profile, use "demo-user" to access KB documents uploaded via dashboard
+                kb_user_id = self._uid if self._uid else "demo-user"
+                
+                rag_result = await generate_grounded_answer(
+                    user_id=kb_user_id,
+                    query=text,
+                    strategy="hybrid_rrf",
+                    top_k=6,
+                )
+                
+                if not rag_result.get("abstention_reason") and rag_result.get("answer"):
+                    # RAG provided a confident answer - speak it directly
+                    rag_answer_text = rag_result["answer"]
+                    citations = rag_result.get("citations", [])
+                    doc_name = citations[0].get("document_filename") if citations else None
+                    await self.send({
+                        "type": "rag_status",
+                        "used": True,
+                        "count": rag_result.get("retrieved_chunks_count", len(citations)),
+                        "confidence": rag_result.get("confidence", 1.0),
+                        "document": doc_name,
+                        "strategy": rag_result.get("retrieval_strategy", "hybrid_rrf"),
+                    })
+                    await self._speak_fixed(rag_answer_text, remember=True)
+                    logger.info(
+                        "RAG answer (personal): confidence=%.2f, chunks=%d, strategy=%s",
+                        rag_result["confidence"],
+                        rag_result["retrieved_chunks_count"],
+                        rag_result["retrieval_strategy"],
+                    )
+                    rag_used = True
+                    return
+                else:
+                    # RAG abstained - will fall through to relay or LLM
+                    rag_abstained = True
+                    rag_confidence = rag_result.get("confidence", 0.0)
+                    logger.info(
+                        "RAG abstained (personal): reason=%s, confidence=%.2f",
+                        rag_result.get("abstention_reason"),
+                        rag_confidence,
+                    )
+            except Exception as exc:
+                logger.exception("RAG answer generation failed in personal mode")
+
+        # Business mode takes priority if available
+        if self.business is not None:
+            await self.business.handle_turn(text, metrics, turn_end)
+            return
+
+        # If we have relay enabled and RAG didn't provide an answer, use relay
+        if self.relay:
+            # If RAG was tried and abstained, send a brief message before relaying
+            if rag_abstained and rag_result:
+                await self._speak_fixed(
+                    prompts.repeat_line(self.language, profile=self.profile),
+                    remember=False,
+                )
+                # Notify owner of unanswered question via WhatsApp relay
+                self.hub.send_owner_later(
+                    f"🙋 Call #{self.call_id}{self.caller_label} - RAG couldn't answer: "
+                    f"'{text}' (reason: {rag_result.get('abstention_reason', 'unknown')}, confidence={rag_confidence:.2f})",
+                    to=self.owner_to,
+                )
+            await self._relay_caller_turn(text, metrics, turn_end)
+            return
+
+        # No relay: use RAG context with LLM (personal mode without relay)
+        rag_context = ""
+        if not rag_used:
+            try:
+                from backend.business import kb
+                kb_user_id = self._uid if self._uid else "demo-user"
+                results = await kb.hybrid_search(user_id=kb_user_id, query=text, k=4)
                 
                 relevant = [r for r in results if r.get("score", 0) > 0.005]
                 if relevant:
@@ -343,7 +432,7 @@ class VoiceSession:
                 logger.warning("RAG retrieval failed in session: %s", e)
                 await self.send({"type": "rag_status", "used": False, "count": 0})
 
-            await self._speak_llm(self._messages(extra_system=rag_context), metrics, turn_end)
+        await self._speak_llm(self._messages(extra_system=rag_context), metrics, turn_end)
 
     # ---------------- relay mode ----------------
     async def _relay_caller_turn(self, text: str, metrics: dict, turn_end: float) -> None:

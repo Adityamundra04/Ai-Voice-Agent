@@ -174,11 +174,6 @@ export const Hero = ({ onScrollStart }: HeroProps) => {
           </h1>
         </header>
 
-        <p ref={subheadRef} className="hero-subhead" style={{ opacity: 1 }}>
-          We craft <strong>3D experiences</strong>, <strong>motion identities</strong> & 
-          <strong>digital playgrounds</strong> that feel alive.
-        </p>
-
         <div className="hero-cta-group" style={{ opacity: 1 }}>
           <button 
             ref={ctaRef} 
