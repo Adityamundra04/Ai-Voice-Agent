@@ -1,0 +1,8 @@
+Answer: A kernel is the core part of an operating system that interacts directly with the hardware and performs the most crucial tasks. It is the very first component loaded at start‑up and serves as the heart of the OS. It manages processes, schedules CPU time, handles memory and device I/O, and provides m
+Citations count: 1
+  Citation 0
+    doc: OS_Full_Notes.pdf
+    page: 1
+    chunk: 140
+    claim: 'It manages processes, schedules CPU time, handles memory and device I/O, and provides mechanisms for'
+    score: 0.16233766233766234

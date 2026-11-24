@@ -1,0 +1,14 @@
+Answer: An operating system (OS) is a piece of system software that manages all the resources of a computer system—both hardware and software—and provides an environment in which the user can execute programs conveniently and efficiently. It hides the underlying complexity of the hardware, acts as a resourc
+Citations count: 2
+  Citation 0
+    doc: OS_Full_Notes.pdf
+    page: 1
+    chunk: 130
+    claim: 'It hides the underlying complexity of the hardware, acts as a resource manager, and offers an interf'
+    score: 0.17424242424242425
+  Citation 1
+    doc: OS_Full_Notes.pdf
+    page: 1
+    chunk: 129
+    claim: ''
+    score: 0.15

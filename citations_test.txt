@@ -1,0 +1,23 @@
+Citations count: 2
+Citation 0:
+  claim: ) while providing isolation and protection for applications.
+  document_filename: OS_Full_Notes.pdf
+  page_number: 1
+  page_end: 1
+  chunk_id: 130
+  document_id: 08f40b18-f356-44cb-af9a-4486d30d80e7
+  score: 0.17424242424242425
+  source: bm25
+  evidence_text: on by 1 App. c. No memory protection. 2. What is an OS made up of? a. Collection of system software....
+Citation 1:
+  claim: ) while providing isolation and protection for applications.
+  document_filename: OS_Full_Notes.pdf
+  page_number: 1
+  page_end: 1
+  chunk_id: 129
+  document_id: 08f40b18-f356-44cb-af9a-4486d30d80e7
+  score: 0.15
+  source: bm25
+  evidence_text: UNIT 1 
+AN INTRODUCTION TO OPERATING SYSTEMS 
+Application software performs specific task for the us...
