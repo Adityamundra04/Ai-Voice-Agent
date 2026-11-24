@@ -44,6 +44,16 @@ def public_url(request: Request) -> str:
 async def twilio_whatsapp(request: Request):
     form = await request.form()
     params = {key: str(value) for key, value in form.items()}
+    
+    # DIAGNOSTIC: Log incoming webhook
+    logger.info(
+        "[WHATSAPP INBOUND] MessageSid=%s From=%s To=%s Body=%s",
+        params.get("MessageSid"),
+        params.get("From"),
+        params.get("To"),
+        params.get("Body", "")[:100],
+    )
+    
     signature = request.headers.get("X-Twilio-Signature", "")
     expected = twilio_signature(settings.TWILIO_AUTH_TOKEN, public_url(request), params) if settings.TWILIO_AUTH_TOKEN else ""
     if not expected or not hmac.compare_digest(expected, signature):
@@ -56,5 +66,12 @@ async def twilio_whatsapp(request: Request):
         logger.warning("Ignored WhatsApp message from a number that belongs to no account")
         return Response(EMPTY_TWIML, media_type="text/xml")
 
-    await relay_hub.handle_owner_message(params.get("Body", ""), None if profile.is_default else profile)
+    body = params.get("Body", "")
+    logger.info(
+        "[WHATSAPP INBOUND] Processing message: profile=%s, body=%s",
+        profile.user_id if profile else "unknown",
+        body[:100],
+    )
+    
+    await relay_hub.handle_owner_message(body, None if profile.is_default else profile)
     return Response(EMPTY_TWIML, media_type="text/xml")

@@ -472,13 +472,16 @@ class VoiceSession:
 
     def on_owner_message(self, text: str) -> None:
         """Called by the relay hub (from the webhook); never blocks."""
+        logger.info("[SESSION %s] on_owner_message: text=%s, state=%s, ended=%s", self.call_id, text[:100], self.state, self.ended)
         if self.ended:
+            logger.warning("[SESSION %s] on_owner_message: call already ended, ignoring", self.call_id)
             return
         task = asyncio.create_task(self._deliver_owner_message(text))
         self.hub._tasks.add(task)
         task.add_done_callback(self.hub._tasks.discard)
 
     async def _deliver_owner_message(self, text: str) -> None:
+        logger.info("[SESSION %s] _deliver_owner_message: text=%s, state=%s", self.call_id, text[:100], self.state)
         command = text.strip().lower()
         if command.startswith("/"):
             self._record_relay("in", text)
@@ -519,10 +522,12 @@ class VoiceSession:
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(asyncio.shield(self.response_task), timeout=10)
         self.state = "SPEAKING_REPLY"
+        logger.info("[SESSION %s] Starting _speak_owner_reply, state=%s", self.call_id, self.state)
         self._run(self._speak_owner_reply(text), "owner_reply")
 
     async def _speak_owner_reply(self, text: str) -> None:
         """Pass the owner's typed message to the caller: rephrased naturally, or word for word as a fallback."""
+        logger.info("[SESSION %s] _speak_owner_reply: text=%s, rephrase=%s", self.call_id, text[:100], self.profile.rephrase)
         line = None
         if self.profile.rephrase:
             messages = [{"role": "system", "content": prompts.owner_reply_prompt(self.language, profile=self.profile)},
@@ -540,7 +545,9 @@ class VoiceSession:
                 raise
             except Exception as exc:
                 logger.warning("Rephrasing the owner's reply failed (%s); saying it word for word", exc)
-        await self._speak_tts(line or prompts.relay_verbatim(text, self.language, profile=self.profile), remember=True)
+        final_text = line or prompts.relay_verbatim(text, self.language, profile=self.profile)
+        logger.info("[SESSION %s] Speaking owner reply: %s", self.call_id, final_text[:100])
+        await self._speak_tts(final_text, remember=True, source="relay")
         await self.send({"type": "agent_done"})
         self.state = "WAITING_CALLER"
 

@@ -88,7 +88,7 @@ class Settings(BaseSettings):
 
     # ---------------- Live relay ----------------
     RELAY_CHANNEL: str = "twilio_whatsapp"
-    RELAY_TIMEOUT_SECS: float = 30  # no reply from you in this time -> agent takes a message
+    RELAY_TIMEOUT_SECS: float = 120  # no reply from you in this time -> agent takes a message
     RELAY_ENABLED: bool = True  # relay caller turns to you (needs a configured channel)
     RELAY_REPHRASE: bool = True  # turn your typed reply into a natural spoken sentence
     SPAM_CHECK: bool = True  # warn the owner when the first words sound like sales/spam

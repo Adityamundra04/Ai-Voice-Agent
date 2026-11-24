@@ -27,7 +27,8 @@ def upgrade() -> None:
             timestamp TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
             delivery_status VARCHAR(20) DEFAULT 'pending',
             source VARCHAR(30),
-            event_metadata JSON
+            event_metadata JSON,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         )
     """)
     op.execute("""
@@ -41,6 +42,10 @@ def upgrade() -> None:
     op.execute("""
         CREATE INDEX IF NOT EXISTS ix_conversation_events_timestamp 
         ON conversation_events (timestamp)
+    """)
+    op.execute("""
+        CREATE INDEX IF NOT EXISTS ix_conversation_events_created_at 
+        ON conversation_events (created_at)
     """)
 
 

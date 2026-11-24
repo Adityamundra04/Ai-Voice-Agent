@@ -101,6 +101,13 @@ class RelayHub:
             return
         from backend.pipeline import commands
 
+        logger.info(
+            "[RELAY] handle_owner_message: text=%s, profile=%s, active_sessions=%d",
+            text[:100],
+            profile.user_id if profile else "default",
+            len([s for s in self.sessions.values() if not s.ended]),
+        )
+        
         to = None if profile is None or profile.is_default else profile.owner_whatsapp
         if commands.is_global(text):
             self.send_owner_later(await commands.handle(text, profile), to=to)
@@ -109,10 +116,13 @@ class RelayHub:
         m = re.match(r"^#(\w+)\s+(.*)$", text, re.S)
         if m and m.group(1) in self.sessions and self._owned_by(self.sessions[m.group(1)], profile):
             target, body = self.sessions[m.group(1)], m.group(2)
+            logger.info("[RELAY] Matched explicit target: call_id=%s", m.group(1))
         target = target or self.latest(profile)
         if target is None:
+            logger.warning("[RELAY] No active call found for profile=%s", profile.user_id if profile else "default")
             self.send_owner_later("No active call right now.", to=to)
             return
+        logger.info("[RELAY] Delivering to call_id=%s, state=%s, ended=%s", target.call_id, target.state, target.ended)
         target.on_owner_message(body)
 
 
