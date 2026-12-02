@@ -1850,6 +1850,64 @@
   color: var(--text-muted);
 }
 
+.canvas-error-fallback {
+  width: 100%;
+  height: 100%;
+  background: var(--bg-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  padding: var(--space-6);
+}
+
+.error-content,
+.error-content-simple {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  text-align: center;
+  max-width: 320px;
+}
+
+.error-text,
+.placeholder-text {
+  font-size: var(--text-base);
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.retry-button {
+  padding: var(--space-2) var(--space-4);
+  background: var(--coral);
+  color: var(--paper);
+  border: none;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.retry-button:hover {
+  background: #e84e30;
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-medium);
+}
+
+.placeholder-text,
+.placeholder-hint {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.placeholder-hint {
+  font-size: var(--text-xs);
+  opacity: 0.7;
+}
+
 .story-canvas-overlay {
   position: absolute;
   inset: 0;

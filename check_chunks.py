@@ -1,0 +1,21 @@
+import asyncio
+import sys
+sys.path.insert(0, 'C:/Users/mundr/OneDrive/Documents/ai-voice-agent')
+
+from backend.db.base import get_sessionmaker
+
+async def check():
+    sm = get_sessionmaker()
+    if sm:
+        async with sm() as db:
+            from sqlalchemy import text
+            result = await db.execute(text("SELECT id, filename, status, chunks FROM kb_documents WHERE filename = 'test.txt'"))
+            rows = result.fetchall()
+            for row in rows:
+                print('doc_id:', row[0], 'filename:', row[1], 'status:', row[2], 'chunks:', row[3])
+            
+            result = await db.execute(text("SELECT COUNT(*) FROM kb_chunks WHERE document_id = (SELECT id FROM kb_documents WHERE filename = 'test.txt')"))
+            count = result.scalar()
+            print('Total chunks for test.txt:', count)
+
+asyncio.run(check())

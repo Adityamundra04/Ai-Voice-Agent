@@ -4,7 +4,7 @@
 
 import React, { useRef, useEffect, useState, Suspense, lazy } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Html, Environment } from '@react-three/drei';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -100,7 +100,7 @@ export const ScrollStory = ({ className = '' }: ScrollStoryProps) => {
       <div ref={containerRef} className="story-container">
         {/* Left: 3D Canvas */}
         <div className="story-canvas-wrap">
-          <Suspense fallback={<div className="story-canvas-placeholder" />}>
+          <Suspense fallback={<div className="story-canvas-placeholder" aria-hidden="true" />}>
             <ScrollStoryCanvas 
               activeIndex={activeIndex} 
               beats={storyBeats}

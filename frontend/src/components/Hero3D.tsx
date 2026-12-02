@@ -2,12 +2,9 @@
 // VOICEVISION — 3D HERO SCENE
 // ========================================
 
-import React, { useRef, useEffect, useState, useMemo, Suspense } from 'react';
+import React, { useRef, useEffect, useState, useMemo, Suspense, Component, ReactNode } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import {
-  Environment,
-  MeshTransmissionMaterial,
-} from '@react-three/drei';
+import { MeshTransmissionMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import gsap from 'gsap';
 
@@ -65,7 +62,6 @@ export const vertexWobble = `
     
     vec4 s0 = floor(b0) * 2.0 + 1.0;
     vec4 s1 = floor(b1) * 2.0 + 1.0;
-    vec4 sh = -step(h, vec4(0.0));
     
     vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy;
     vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
@@ -312,7 +308,7 @@ interface ParticlePointsProps {
   radius?: number;
 }
 
-const ParticlePoints = ({ count = 300, radius = 4 }: ParticlePointsProps) => {
+const ParticlePoints = ({ count = 300, radius = 4.5 }: ParticlePointsProps) => {
   const pointsRef = useRef<THREE.Points>(null);
   const timeRef = useRef(0);
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
@@ -370,7 +366,7 @@ const ParticlePoints = ({ count = 300, radius = 4 }: ParticlePointsProps) => {
       const z = posArray[i * 3 + 2];
       const r = Math.sqrt(x * x + y * y + z * z);
 
-      if (r > 0.0001) {
+      if (r > 0.001) {
         const currentTheta = Math.atan2(y, x);
         const currentPhi = Math.acos(Math.max(-1, Math.min(1, z / r)));
 
@@ -471,7 +467,7 @@ const PulseController = ({
       }
     }
   });
-
+  
   return null;
 };
 
@@ -506,11 +502,9 @@ export const Hero3DScene = ({ mousePos }: Hero3DSceneProps) => {
 
   return (
     <group ref={groupRef}>
-      {/* Environment lighting */}
-      <Environment
-        preset="city"
-        background={false}
-      />
+      {/* Custom lighting only - no external HDR files to avoid CORS issues */}
+      {/* Ambient fill light */}
+      <ambientLight intensity={0.4} color="#FFF8E7" />
       
       {/* Warm key light */}
       <directionalLight

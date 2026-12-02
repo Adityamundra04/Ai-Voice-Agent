@@ -1,1 +1,1 @@
-Test document content for RAG
+Test document for RAG

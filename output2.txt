@@ -1,2 +1,4 @@
-Answer: I don't have enough information in the uploaded documents to answer this question.
-Citations count: 0
+Answer: Our business center is available 24 / 7 for guests and visitors. [Source 1]
+Citations: 1
+Confidence: 1.0
+Abstention: None

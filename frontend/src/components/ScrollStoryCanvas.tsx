@@ -2,9 +2,9 @@
 // VOICEVISION — SCROLL STORY CANVAS
 // ========================================
 
-import React, { useRef, useEffect, useLayoutEffect, useMemo } from 'react';
+import React, { useRef, useEffect, useLayoutEffect, useMemo, Suspense, Component } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Html, Environment } from '@react-three/drei';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { gsap } from 'gsap';
 
@@ -335,57 +335,108 @@ const MorphingObject = ({
 // ========================================
 export const ScrollStoryCanvas = ({ activeIndex, beats, reducedMotion }: ScrollStoryCanvasProps) => {
   return (
-    <Canvas
-      camera={{ position: [0, 0, 5.5], fov: 30 }}
-      gl={{ 
-        antialias: true, 
-        alpha: true, 
-        preserveDrawingBuffer: false,
-        powerPreference: 'high-performance',
-      }}
-      dpr={[1, 1.5]}
-      onCreated={({ gl }) => {
-        const canvas = gl.domElement;
-        const handleContextLost = (e: Event) => {
-          e.preventDefault();
-          console.warn('WebGL context lost on ScrollStoryCanvas. Preventing default for recovery.');
-        };
-        canvas.addEventListener('webglcontextlost', handleContextLost, false);
-      }}
-      style={{ width: '100%', height: '100%', display: 'block' }}
-    >
-      <Environment preset="city" background={false} ground={false} />
-      
-      {/* Lighting */}
-      <directionalLight
-        position={[4, 8, 6]}
-        intensity={2}
-        color="#FFF8E7"
-        castShadow
-        shadow-mapSize-width={1024}
-        shadow-mapSize-height={1024}
-        shadow-camera-far={15}
-        shadow-camera-left={-6}
-        shadow-camera-right={6}
-        shadow-camera-top={6}
-        shadow-camera-bottom={-6}
-      />
-      <directionalLight position={[-4, 4, -6]} intensity={1.2} color="#B08CFF" />
-      <directionalLight position={[0, -6, 0]} intensity={0.6} color="#FFFCF7" />
-      
-      <MorphingObject 
-        activeIndex={activeIndex} 
-        beats={beats} 
-        reducedMotion={reducedMotion} 
-      />
-      
-      {/* Floor shadow catcher */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -2.8, 0]} receiveShadow>
-        <planeGeometry args={[10, 10]} />
-        <shadowMaterial opacity={0.15} />
-      </mesh>
-    </Canvas>
+    <Suspense fallback={<div className="story-canvas-placeholder" aria-hidden="true" />}>
+      <CanvasErrorBoundary fallback={<CanvasErrorFallback />}>
+        <Canvas
+          camera={{ position: [0, 0, 5.5], fov: 30 }}
+          gl={{ 
+            antialias: true, 
+            alpha: true, 
+            preserveDrawingBuffer: false,
+            powerPreference: 'high-performance',
+          }}
+          dpr={[1, 1.5]}
+          onCreated={({ gl }) => {
+            const canvas = gl.domElement;
+            const handleContextLost = (e: Event) => {
+              e.preventDefault();
+              console.warn('WebGL context lost on ScrollStoryCanvas. Preventing default for recovery.');
+            };
+            canvas.addEventListener('webglcontextlost', handleContextLost, false);
+          }}
+          style={{ width: '100%', height: '100%', display: 'block' }}
+        >
+          {/* Custom lighting only - no external HDR files to avoid CORS issues */}
+          <ambientLight intensity={0.4} color="#FFF8E7" />
+          
+          {/* Warm key light */}
+          <directionalLight
+            position={[4, 8, 6]}
+            intensity={2}
+            color="#FFF8E7"
+            castShadow
+            shadow-mapSize-width={1024}
+            shadow-mapSize-height={1024}
+            shadow-camera-far={15}
+            shadow-camera-left={-6}
+            shadow-camera-right={6}
+            shadow-camera-top={6}
+            shadow-camera-bottom={-6}
+          />
+          <directionalLight position={[-4, 4, -6]} intensity={1.2} color="#B08CFF" />
+          <directionalLight position={[0, -6, 0]} intensity={0.6} color="#FFFCF7" />
+          
+          <MorphingObject 
+            activeIndex={activeIndex} 
+            beats={beats} 
+            reducedMotion={reducedMotion} 
+          />
+          
+          {/* Floor shadow catcher */}
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -2.8, 0]} receiveShadow>
+            <planeGeometry args={[10, 10]} />
+            <shadowMaterial opacity={0.15} />
+          </mesh>
+        </Canvas>
+      </CanvasErrorBoundary>
+    </Suspense>
   );
 };
+
+// Error Boundary for ScrollStoryCanvas
+class CanvasErrorBoundary extends React.Component<
+  { children: React.ReactNode; fallback?: React.ReactNode },
+  { hasError: boolean; error: Error | null }
+> {
+  state = { hasError: false, error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error('ScrollStoryCanvas error:', error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      if (this.props.fallback) {
+        return this.props.fallback;
+      }
+      return (
+        <div className="canvas-error-fallback" role="alert">
+          <p>3D visualization unavailable</p>
+          <button onClick={() => this.setState({ hasError: false, error: null })}>
+            Retry
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const CanvasErrorFallback = () => (
+  <div className="story-canvas-placeholder" aria-hidden="true">
+    <div className="placeholder-content">
+      <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+        <path d="M20 7l-7-7-7 7" strokeLinecap="round" strokeLinejoin="round"/>
+        <path d="M4 18v-2a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2" strokeLinecap="round" strokeLinejoin="round"/>
+      </svg>
+      <p className="placeholder-text">3D visualization unavailable</p>
+      <p className="placeholder-hint">Check your connection or try again later</p>
+    </div>
+  </div>
+);
 
 export default ScrollStoryCanvas;
